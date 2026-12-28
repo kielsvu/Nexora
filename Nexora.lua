@@ -2154,7 +2154,7 @@ function e.Window(ac, k)
     z(l, UDim2.fromOffset(500, 180), UDim2.new(.5, 0, 1, 8), .86, 270)
     z(l, UDim2.fromOffset(130, 60), UDim2.new(0, -10, 1, -10), .75, 90)
     z(l, UDim2.fromOffset(520, 240), UDim2.new(1, -14, 0, 10), .92, 90)
-    local D = c(q, {Name = "Sidebar", Size = UDim2.new(0, 145, 1, 0), BackgroundTransparency = 1, Parent = l})
+    local D = c(q, {Name = "Sidebar", Size = UDim2.new(0, 125, 1, 0), BackgroundTransparency = 1, Parent = l})
     c(q, {
         Position = UDim2.new(0, 170, 0, 28),
         Size = UDim2.new(0, 1, 1, -56),
