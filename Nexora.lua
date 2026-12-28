@@ -2376,29 +2376,12 @@ local function aC(a, d)
     if b then a.Color = ColorSequence.new(c) end
 end
 
-local profileArtwork = {
-    Alpine = {Offset = Vector2.new(2, 2), Size = Vector2.new(508, 252)},
-    Ember = {Offset = Vector2.new(514, 2), Size = Vector2.new(508, 252)},
-    Lunar = {Offset = Vector2.new(2, 258), Size = Vector2.new(508, 252)},
-    Aurora = {Offset = Vector2.new(514, 258), Size = Vector2.new(508, 252)}
-}
-
-local function getProfileArtwork(themeName)
-    local aliases = {Rose = "Ember", Noir = "Lunar", Midnight = "Lunar", Titanium = "Alpine"}
-    return profileArtwork[aliases[themeName] or themeName] or profileArtwork.Lunar
-end
-
 local function aD(a, b)
     if a:GetAttribute"NexoraNoTheme" then return end
     if a:IsA"GuiObject" then C(a, "BackgroundColor3", b) end
     if a:IsA"TextLabel" or a:IsA"TextButton" or a:IsA"TextBox" then C(a, "TextColor3", b) end
     if a:IsA"TextBox" then C(a, "PlaceholderColor3", b) end
     if a:IsA"ImageLabel" or a:IsA"ImageButton" then C(a, "ImageColor3", b) end
-    if a.Name == "ProfileArtwork" and (a:IsA"ImageLabel" or a:IsA"ImageButton") then
-        local artwork = getProfileArtwork(e.ThemeName)
-        a.ImageRectOffset = artwork.Offset
-        a.ImageRectSize = artwork.Size
-    end
     if a:IsA"ScrollingFrame" then C(a, "ScrollBarImageColor3", b) end
     if a:IsA"UIStroke" then C(a, "Color", b)
     elseif a:IsA"UIGradient" then aC(a, b) end
@@ -3188,21 +3171,6 @@ function h:_buildHome(d)
         })
         g(backgroundImage, UDim.new(0, 12))
     end
-
-    local selectedArtwork = getProfileArtwork(e.ThemeName)
-    local artworkImage = c("ImageLabel", {
-        Name = "ProfileArtwork",
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://80379644815216",
-        ImageRectOffset = selectedArtwork.Offset,
-        ImageRectSize = selectedArtwork.Size,
-        ScaleType = Enum.ScaleType.Stretch,
-        ImageTransparency = d.ArtworkTransparency or 0.48,
-        ZIndex = 2,
-        Parent = h
-    })
-    g(artworkImage, UDim.new(0, 12))
 
     c(e, {
         Name = "BackgroundShade",
