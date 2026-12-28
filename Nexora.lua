@@ -4083,4 +4083,79 @@ function h:Destroy()
     task.delay(.22, function() self.Gui:Destroy() end)
 end
 
+
+local TranslatorUrl = "https://raw.githubusercontent.com/kielsvu/Nexora/refs/heads/main/Localization/Translator.lua"
+local NexoraTranslator
+
+local function getTranslator()
+    if NexoraTranslator then return NexoraTranslator end
+    local ok, result = pcall(function()
+        local source = game:HttpGet(TranslatorUrl)
+        local chunk, compileError = loadstring(source)
+        assert(type(chunk) == "function", compileError or "translator compile failed")
+        local module = chunk()
+        assert(type(module) == "table" and type(module.new) == "function", "invalid translator module")
+        return module.new()
+    end)
+    if not ok then
+        warn("[Nexora] Translator could not be loaded: " .. tostring(result))
+        return nil
+    end
+    NexoraTranslator = result
+    return NexoraTranslator
+end
+
+function e:GetLanguages()
+    local translator = getTranslator()
+    return translator and translator:GetLanguages() or {"English"}
+end
+
+function e:GetLanguage()
+    local translator = getTranslator()
+    return translator and translator:GetLanguage() or "English"
+end
+
+function e:Translate(text, language)
+    local translator = getTranslator()
+    if not translator then return tostring(text or "") end
+    return translator:Translate(text, language)
+end
+
+function e:SetLanguage(language)
+    local translator = getTranslator()
+    if not translator then return false end
+
+    local ok, err = translator:SetLanguage(language)
+    if not ok then
+        warn("[Nexora] " .. tostring(err))
+        return false
+    end
+
+    for _, window in ipairs(e.Windows) do
+        if window.Gui and window.Gui.Parent then
+            if translator:GetLanguage() == "English" then
+                translator:Restore(window.Gui)
+            else
+                translator:Apply(window.Gui)
+            end
+        end
+    end
+    return true
+end
+
+local createWindow = e.Window
+e.Window = function(...)
+    local window = createWindow(...)
+    if NexoraTranslator and NexoraTranslator:GetLanguage() ~= "English" then
+        task.defer(function()
+            if window.Gui and window.Gui.Parent then
+                NexoraTranslator:Apply(window.Gui)
+            end
+        end)
+    end
+    return window
+end
+e.CreateWindow = e.Window
+
+
 return e
