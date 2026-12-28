@@ -712,6 +712,19 @@ ac = function(b, e, h)
     if h.Visible == false then b:SetVisible(false) end
 end
 
+local TranslatorUrl = "https://raw.githubusercontent.com/kielsvu/Nexora/refs/heads/main/Config/Translator.lua"
+local autoTranslate = function() end -- stays English if the file cannot load
+do
+    local ok, result = pcall(function() return loadstring(game:HttpGet(TranslatorUrl))() end)
+    if ok and type(result) == "function" then
+        autoTranslate = result
+    else
+        warn("[Nexora] could not load Config/Translator.lua: " .. tostring(result))
+    end
+end
+
+local function noTranslate(object) object:SetAttribute("NexoraNoTranslate", true) end
+
 local k = {}
 k.__index = k
 
@@ -752,9 +765,10 @@ function k:Label(b)
         Parent = self.List
     }
     o(c, 2)
+    local source = c.Text
     local d = {
-        Set = function(b, a) c.Text = tostring(a) end,
-        Get = function() return c.Text end
+        Set = function(b, a) source = tostring(a); c.Text = source end,
+        Get = function() return source end
     }
     if type(b.Update) == "function" then
         local a, e = math.max(tonumber(b.UpdateRate) or 1, .05), true
@@ -763,7 +777,7 @@ function k:Label(b)
         task.spawn(function()
             while e and c.Parent do
                 local e, d = pcall(b.Update)
-                if e and d ~= nil then c.Text = tostring(d)
+                if e and d ~= nil and tostring(d) ~= source then source = tostring(d); c.Text = source
                 elseif not e then warn("[Nexora] label update error: " .. tostring(d)) end
                 task.wait(a)
             end
@@ -794,9 +808,10 @@ function k:Paragraph(b)
         LayoutOrder = 2,
         Parent = d
     }
+    local source = e.Text
     return q(self, b, {
-        Set = function(b, a) e.Text = tostring(a) end,
-        Get = function() return e.Text end
+        Set = function(b, a) source = tostring(a); e.Text = source end,
+        Get = function() return source end
     }, d, "Paragraph")
 end
 
@@ -955,6 +970,7 @@ function k:Slider(d)
     g(o, UDim.new(0, 6))
     local J = i(o)
     local z = f{Size = UDim2.new(1, 0, 1, 0), TextSize = 13, TextColor3 = a.Accent, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.None, Parent = o}
+    noTranslate(z)
     local h = c("TextBox", {
         Position = UDim2.fromOffset(9, 0),
         Size = UDim2.new(0, 0, 1, 0),
@@ -971,6 +987,7 @@ function k:Slider(d)
     })
     c("UISizeConstraint", {MinSize = Vector2.new(14, 0), Parent = h})
     local K = f{Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = H, TextSize = 13, TextColor3 = a.Accent, TextTruncate = Enum.TextTruncate.None, Visible = false, Parent = o}
+    noTranslate(K)
     local D, E = c("TextButton", {
         Size = UDim2.fromScale(1, 1),
         BackgroundTransparency = 1,
@@ -1177,6 +1194,7 @@ function k:Dropdown(d)
     local H = f{Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -34, 1, 0), TextColor3 = a.Muted, TextSize = 13, TextTruncate = Enum.TextTruncate.None, ClipsDescendants = true, Parent = r}
     local W = ah(r, 1, -6)
     local z, k = f{Size = UDim2.fromOffset(0, t), AutomaticSize = Enum.AutomaticSize.X, TextSize = 13, Visible = false, Parent = r}, ""
+    noTranslate(z)
     local function X()
         z.Text = k
         if z.TextBounds.X <= 146 then return k end
@@ -1535,6 +1553,7 @@ function k:Keybind(e)
     g(h, UDim.new(0, 6))
     local z = i(h)
     local k = f{Size = UDim2.new(1, 0, 1, 0), TextSize = 13, TextColor3 = a.Muted, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.None, Parent = h}
+    noTranslate(k)
     local d = {Value = e.Default, Listening = false, Held = false}
     local function v(c)
         local a = math.max(k.TextBounds.X + 20, m and 44 or 36)
@@ -1709,6 +1728,7 @@ function k:ColorPicker(h)
         Parent = I
     })
     local W = f{Position = UDim2.fromOffset(134, 122), Size = UDim2.new(1, -134, 0, 28), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 13, FontFace = j.Regular, TextColor3 = a.Muted, Parent = n}
+    noTranslate(W)
     local d = {Open = false}
     local t = h.Default
     if type(t) == "string" then
@@ -1849,6 +1869,7 @@ function k:Stepper(e)
     end
     local C = A("−", 1)
     local m = f{Size = UDim2.new(0, 30, 1, 0), TextSize = 13, TextColor3 = a.Accent, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.None, LayoutOrder = 2, Parent = h}
+    noTranslate(m)
     local D = A("+", 3)
     local function E(c)
         local a = math.max(m.TextBounds.X + 12, 30)
@@ -2117,6 +2138,7 @@ function e.Window(ac, k)
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     })
     d.Gui = s
+    autoTranslate(s, k.Language)
     local y = c(q, {
         Name = "Window",
         AnchorPoint = Vector2.new(.5, .5),
@@ -2175,6 +2197,7 @@ function e.Window(ac, k)
     u(Q, k.Icon or v.Logo)
     d._logo = Q
     d._titleLabel = f{Position = UDim2.fromOffset(60, 25), Size = UDim2.new(1, -70, 0, 20), Text = k.Title or "Nexora", TextSize = 20, Parent = K}
+    noTranslate(d._titleLabel)
     d._subtitleLabel = f{Position = UDim2.fromOffset(60, 45), Size = UDim2.new(1, -70, 0, 14), Text = k.Subtitle or "", TextSize = 13, FontFace = j.Regular, TextColor3 = a.Muted, Parent = K}
     local t = c("ScrollingFrame", {
         Name = "Tabs",
@@ -2232,6 +2255,7 @@ function e.Window(ac, k)
     i(x)
     o(x, 7, 7)
     local Y = f{Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = W(N), TextSize = 11, TextColor3 = a.Muted, TextTruncate = Enum.TextTruncate.None, Parent = x}
+    noTranslate(Y)
     d._keyChipLabel = Y
     local Z = f{Size = UDim2.new(1, 0, 1, 0), Text = m and "or tap the pill" or "to hide", TextSize = 12, FontFace = j.Regular, TextColor3 = a.Muted, Parent = S}
     local function U()
@@ -3241,6 +3265,7 @@ function h:_buildHome(d)
         ZIndex = 5,
         Parent = h
     }
+    noTranslate(usernameLabel)
 
     local gameNameLabel = f{
         AnchorPoint = Vector2.new(1, 1),
@@ -3256,6 +3281,7 @@ function h:_buildHome(d)
         Parent = h
     }
 
+    noTranslate(gameNameLabel) -- set before the deferred translate runs
     task.spawn(function()
         local gameName = ay()
         if gameNameLabel and gameNameLabel.Parent then
@@ -3305,6 +3331,7 @@ function h:_buildHome(d)
             FontFace = j.Bold,
             Parent = panel
         }
+        noTranslate(valueLabel)
 
         local graph = c("Frame", {
             Position = UDim2.new(0, 76, 0, 25),
@@ -3430,6 +3457,7 @@ function h:_buildHome(d)
     local K = k("Time", "clock", "Time of day")
     local L = k("Players", "users", "Players")
     local M = k("Uptime", "timer", "Session")
+    for _, label in pairs{H, A, K, L, M} do noTranslate(label) end
     if H then H.Text = ax() end
     if A then
         A.Text = "Loading"
@@ -4082,80 +4110,5 @@ function h:Destroy()
     b(self.Shadow, {ImageTransparency = 1}, .2)
     task.delay(.22, function() self.Gui:Destroy() end)
 end
-
-
-local TranslatorUrl = "https://raw.githubusercontent.com/kielsvu/Nexora/refs/heads/main/Localization/Translator.lua"
-local NexoraTranslator
-
-local function getTranslator()
-    if NexoraTranslator then return NexoraTranslator end
-    local ok, result = pcall(function()
-        local source = game:HttpGet(TranslatorUrl)
-        local chunk, compileError = loadstring(source)
-        assert(type(chunk) == "function", compileError or "translator compile failed")
-        local module = chunk()
-        assert(type(module) == "table" and type(module.new) == "function", "invalid translator module")
-        return module.new()
-    end)
-    if not ok then
-        warn("[Nexora] Translator could not be loaded: " .. tostring(result))
-        return nil
-    end
-    NexoraTranslator = result
-    return NexoraTranslator
-end
-
-function e:GetLanguages()
-    local translator = getTranslator()
-    return translator and translator:GetLanguages() or {"English"}
-end
-
-function e:GetLanguage()
-    local translator = getTranslator()
-    return translator and translator:GetLanguage() or "English"
-end
-
-function e:Translate(text, language)
-    local translator = getTranslator()
-    if not translator then return tostring(text or "") end
-    return translator:Translate(text, language)
-end
-
-function e:SetLanguage(language)
-    local translator = getTranslator()
-    if not translator then return false end
-
-    local ok, err = translator:SetLanguage(language)
-    if not ok then
-        warn("[Nexora] " .. tostring(err))
-        return false
-    end
-
-    for _, window in ipairs(e.Windows) do
-        if window.Gui and window.Gui.Parent then
-            if translator:GetLanguage() == "English" then
-                translator:Restore(window.Gui)
-            else
-                translator:Apply(window.Gui)
-            end
-        end
-    end
-    return true
-end
-
-local createWindow = e.Window
-e.Window = function(...)
-    local window = createWindow(...)
-    if NexoraTranslator and NexoraTranslator:GetLanguage() ~= "English" then
-        task.defer(function()
-            if window.Gui and window.Gui.Parent then
-                NexoraTranslator:Apply(window.Gui)
-            end
-        end)
-    end
-    return window
-end
-e.CreateWindow = e.Window
-
 
 return e
