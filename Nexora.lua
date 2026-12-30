@@ -1,12 +1,14 @@
-local O = "Accent"
+local accentColorKey = "Accent"
 
 local aa = game:GetService"TweenService"
 local p = game:GetService"UserInputService"
 local ao = game:GetService"GuiService"
-local ab = game:GetService"RunService"
-local H = game:GetService"HttpService"
-local I = game:GetService"Players"
-local J = I.LocalPlayer
+local runService = game:GetService"RunService"
+local httpService = game:GetService"HttpService"
+local playersService = game:GetService"Players"
+local localPlayer = playersService.LocalPlayer
+local isStudio = runService:IsStudio()
+local uiTransparency = 0.2
 
 local e = {}
 e.Flags = {}
@@ -34,8 +36,10 @@ local ac
 local function q(g, b, a, d, h, f)
     a._type = h
     a._frame = d
+    a._options = b
     a._listeners = a._listeners or {}
     local c = g and g.Window
+    a._window = c
     if b.Flag then
         e.Flags[b.Flag] = a
         if c then
@@ -43,6 +47,7 @@ local function q(g, b, a, d, h, f)
             f = f or "Callback"
             local d = b[f]
             b[f] = function(...)
+                c:_markConfigDirty()
                 if type(d) == "function" then d(...) end
                 c:_autoSave()
             end
@@ -53,6 +58,7 @@ local function q(g, b, a, d, h, f)
         a._destroyed = true
         for b, a in ipairs(a._listeners) do a() end
         a._listeners = {}
+        if c and a._searchEntry then c:_unregisterSearchControl(a) end
         if b.Flag then
             if e.Flags[b.Flag] == a then e.Flags[b.Flag] = nil end
             if c and c.Flags[b.Flag] == a then c.Flags[b.Flag] = nil end
@@ -61,12 +67,15 @@ local function q(g, b, a, d, h, f)
         if d then d:Destroy() end
     end
     if d then ac(a, d, b) end
+    if c and g and g.Window == c and type(b.Name) == "string" then
+        c:_registerSearchControl(g, a, d, b)
+    end
     return a
 end
 
-local K = {
+local themeColorKeys = {
     "Background", "Surface", "Surface2", "Surface3",
-    "Stroke", "StrokeHover", O,
+    "Stroke", "StrokeHover", accentColorKey,
     "AccentDark", "Text", "Muted", "Glow",
     "Warning", "Success", "Error"
 }
@@ -98,7 +107,7 @@ local function loadThemes()
                 warn("[Nexora] theme skipped, not a table: " .. name)
             else
                 local theme, missing = {}, {}
-                for _, key in ipairs(K) do
+                for _, key in ipairs(themeColorKeys) do
                     local color = colors[key]
                     if color == nil then color = shared[key] end
                     if typeof(color) == "Color3" then
@@ -131,7 +140,8 @@ local function pickTheme(themes, preferred)
     return names[1]
 end
 
-local loadedThemes, preferredTheme = loadThemes()
+local loadedThemes, preferredTheme = {}, nil
+if not isStudio then loadedThemes, preferredTheme = loadThemes() end
 local activeTheme = pickTheme(loadedThemes, preferredTheme)
 
 e.Themes = loadedThemes
@@ -140,7 +150,9 @@ e.ThemeName = activeTheme
 if activeTheme then
     e.Theme = table.clone(e.Themes[activeTheme])
 else
-    warn("[Nexora] NO THEMES LOADED. Using a plain black and white display until Config/Themes.lua is fixed")
+    if not isStudio then
+        warn("[Nexora] NO THEMES LOADED. Using a plain black and white display until Config/Themes.lua is fixed")
+    end
     -- Not a theme. Only keeps the interface readable so scripts do not crash.
     local black, gray, white = Color3.new(0, 0, 0), Color3.new(.5, .5, .5), Color3.new(1, 1, 1)
     e.Theme = {
@@ -160,6 +172,10 @@ e.Assets = {
 local E
 local function P()
     if E ~= nil then return E end
+    if isStudio then
+        E = false
+        return E
+    end
     local b, a = pcall(function()
         local a = game:HttpGet"https://raw.githubusercontent.com/Footagesus/Icons/refs/heads/main/lucide/dist/Icons.lua"
         return loadstring(a)()
@@ -225,7 +241,7 @@ function e:LoadFont(b)
     if #h == 0 then return false end
     local i = d .. "/" .. a .. ".json"
     local j = pcall(function()
-        writefile(i, H:JSONEncode{name = a, faces = h})
+        writefile(i, httpService:JSONEncode{name = a, faces = h})
     end)
     if not j then return false end
     local k = getcustomasset(i)
@@ -262,12 +278,19 @@ local function ar(a)
     return nil
 end
 
-local Q = "rbxasset://fonts/families/BuilderSans.json"
+local studioIconGlyphs = {
+    ["chevron-right"] = "›",
+    check = "✓",
+    ["layout-grid"] = "▦",
+    settings = "⚙",
+}
+
+local defaultFontFamily = "rbxasset://fonts/families/BuilderSans.json"
 
 e.Fonts = {
-    Regular = Font.new(Q, Enum.FontWeight.Regular),
-    Medium = Font.new(Q, Enum.FontWeight.Medium),
-    Bold = Font.new(Q, Enum.FontWeight.SemiBold)
+    Regular = Font.new(defaultFontFamily, Enum.FontWeight.Regular),
+    Medium = Font.new(defaultFontFamily, Enum.FontWeight.Medium),
+    Bold = Font.new(defaultFontFamily, Enum.FontWeight.SemiBold)
 }
 
 local a = e.Theme
@@ -275,9 +298,9 @@ local v = e.Assets
 local j = e.Fonts
 local m = p.TouchEnabled and not p.KeyboardEnabled
 e.Touch = m
-local R = m and 54 or 48
+local defaultCardHeight = m and 54 or 48
 local y = m and 70 or 64
-local S = m and 40 or 34
+local compactOptionHeight = m and 40 or 34
 local t = m and 34 or 28
 
 local ae = {}
@@ -379,15 +402,38 @@ local function T(a)
     })
 end
 
-local function u(a, c)
-    local b, d, e = ar(c)
-    if not b then return end
-    a.Image = b
-    a.ImageRectOffset = d or Vector2.zero
-    a.ImageRectSize = e or Vector2.zero
+local function u(imageLabel, iconName)
+    local iconImage, rectOffset, rectSize = ar(iconName)
+    if not iconImage then
+        if isStudio and type(iconName) == "string" then
+            local glyph = studioIconGlyphs[iconName:gsub("^lucide:", "")]
+            if glyph then
+                local fallback = Instance.new("TextLabel")
+                fallback.Name = "NexoraStudioGlyph"
+                fallback.Size = UDim2.fromScale(1, 1)
+                fallback.BackgroundTransparency = 1
+                fallback.Text = glyph
+                fallback.TextColor3 = imageLabel.ImageColor3
+                fallback.TextSize = 16
+                fallback.Font = Enum.Font.Gotham
+                fallback.TextXAlignment = Enum.TextXAlignment.Center
+                fallback.TextYAlignment = Enum.TextYAlignment.Center
+                fallback.ZIndex = imageLabel.ZIndex + 1
+                fallback.Parent = imageLabel
+                imageLabel:GetPropertyChangedSignal("ImageTransparency"):Connect(function()
+                    fallback.TextTransparency = imageLabel.ImageTransparency
+                end)
+            end
+        end
+        return
+    end
+    imageLabel.Image = iconImage
+    imageLabel.ImageRectOffset = rectOffset or Vector2.zero
+    imageLabel.ImageRectSize = rectSize or Vector2.zero
 end
 
 local function as()
+    if isStudio then return localPlayer:WaitForChild"PlayerGui" end
     local b
     pcall(function()
         if typeof(gethui) == "function" then b = gethui() end
@@ -401,7 +447,7 @@ local function as()
         b:Destroy()
     end)
     if a then return a end
-    return J:WaitForChild"PlayerGui"
+    return localPlayer:WaitForChild"PlayerGui"
 end
 
 local af, ag = nil, Vector2.zero
@@ -493,12 +539,12 @@ local function ah(j, g, k)
     return d
 end
 
-local V = {}
+local ripplePool = {}
 
 local function at(e, i)
     local f = s()
     local h = math.max(e.AbsoluteSize.X, e.AbsoluteSize.Y) * 2.2
-    local d = table.remove(V)
+    local d = table.remove(ripplePool)
     if not d then
         d = c("Frame", {AnchorPoint = Vector2.new(.5, .5), BorderSizePixel = 0})
         g(d, UDim.new(1, 0))
@@ -513,7 +559,7 @@ local function at(e, i)
     task.delay(.55, function()
         if d.Parent ~= e then return end
         d.Parent = nil
-        if #V < 4 then table.insert(V, d) else d:Destroy() end
+        if #ripplePool < 4 then table.insert(ripplePool, d) else d:Destroy() end
     end)
 end
 
@@ -583,6 +629,7 @@ local function G(e, f, h, k)
     local d = {
         Size = UDim2.new(1, 0, 0, h),
         BackgroundColor3 = a.Surface2,
+        BackgroundTransparency = uiTransparency,
         BorderSizePixel = 0,
         LayoutOrder = e:_nextOrder(),
         Parent = e.List
@@ -612,7 +659,7 @@ end
 
 local function B(h, a, i, j, c, k)
     a = n(a, i)
-    local d = a.Desc and y or R
+    local d = a.Desc and y or defaultCardHeight
     local b, e = G(h, j or "Frame", d, a)
     L(b, e)
     local f, g
@@ -628,22 +675,30 @@ end
 ac = function(b, e, h)
     local function j(a) return e:FindFirstChild(a, true) end
     if b.SetTitle == nil then
-        function b:SetTitle(b)
+        function b:SetTitle(title)
             local a = j"Title"
-            if a then a.Text = tostring(b) end
+            if a then a.Text = tostring(title) end
+            if self._searchEntry then
+                self._searchEntry.Name = tostring(title)
+                self._window:_applySearch(self._window._searchBox.Text)
+            end
         end
     end
     if b.SetDesc == nil then
-        function b:SetDesc(b)
+        function b:SetDesc(description)
             local a = j"Desc"
-            if a then a.Text = tostring(b)
+            if a then a.Text = tostring(description)
             else warn"[Nexora] SetDesc needs the element to be created with a Desc" end
+            if self._searchEntry then
+                self._searchEntry.Description = tostring(description)
+                self._window:_applySearch(self._window._searchBox.Text)
+            end
         end
     end
     b.Visible = true
     function b:SetVisible(a)
         b.Visible = a ~= false
-        e.Visible = b.Visible
+        e.Visible = b.Visible and not b._searchHidden
     end
     b.Locked = false
     local d, k
@@ -714,6 +769,7 @@ end
 
 local k = {}
 k.__index = k
+local controlMethods = k
 
 function k:_nextOrder()
     self._order += 1
@@ -800,13 +856,13 @@ function k:Paragraph(b)
     }, d, "Paragraph")
 end
 
-local av = {Primary = O, Danger = "Error"}
+local av = {Primary = accentColorKey, Danger = "Error"}
 
 function k:Button(d)
     d = n(d, {Title = "Name", Description = "Desc"})
     local i = av[d.Style]
     local e = i ~= nil
-    local j = d.Desc and y or R
+    local j = d.Desc and y or defaultCardHeight
     local c, f = G(self, "TextButton", j, d)
     c.ClipsDescendants = true
     if e then
@@ -850,7 +906,13 @@ function k:Button(d)
         l(d.Callback)
     end)
     local h = {}
-    function h:SetText(a) m.Text = tostring(a) end
+    function h:SetText(a)
+        m.Text = tostring(a)
+        if self._searchEntry then
+            self._searchEntry.Name = m.Text
+            self._window:_applySearch(self._window._searchBox.Text)
+        end
+    end
     h.SetTitle = h.SetText
     return q(self, d, h, c, "Button")
 end
@@ -1213,7 +1275,7 @@ function k:Dropdown(d)
     local Y = d.SearchAfter or 6
     local P = d.Placeholder or "None"
     local v = c(y, {
-        Size = UDim2.new(1, 0, 0, S),
+        Size = UDim2.new(1, 0, 0, compactOptionHeight),
         BackgroundColor3 = a.Surface,
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
@@ -1287,7 +1349,7 @@ function k:Dropdown(d)
     end
     local function K()
         local a = aa() + (v.Visible and 1 or 0)
-        return x + a * (S + 4) + 8
+        return x + a * (compactOptionHeight + 4) + 8
     end
     local function F(c)
         e.Open = c
@@ -1354,7 +1416,7 @@ function k:Dropdown(d)
             local o = m[e]
             if o then o.Frame.LayoutOrder = n; continue end
             local i = c("TextButton", {
-                Size = UDim2.new(1, 0, 0, S),
+                Size = UDim2.new(1, 0, 0, compactOptionHeight),
                 BackgroundColor3 = a.Surface,
                 BackgroundTransparency = 1,
                 Text = "",
@@ -1910,7 +1972,7 @@ end
 
 function k:Progress(d)
     d = n(d, {Title = "Name", Description = "Desc", CurrentValue = "Default", Value = "Default"})
-    local h, s = G(self, "Frame", d.Desc and y + 10 or R + 10, d)
+    local h, s = G(self, "Frame", d.Desc and y + 10 or defaultCardHeight + 10, d)
     L(h, s)
     local i = d.Desc and (y - 38) / 2 - 2 or 12
     f{Name = "Title", Position = UDim2.fromOffset(14, i), Size = UDim2.new(1, -110, 0, 18), Text = d.Name or "Progress", Parent = h}
@@ -1951,53 +2013,141 @@ end
 
 function k:ConfigManager(d)
     d = n(d, {})
-    local a = self.Window
-    local b = {}
+    local window = self.Window
+    if window._configManager then return window._configManager end
+    local manager = {}
+    window._configManager = manager
     self:Section(d.Name or "Configs")
-    local e = self:Input{
+    local configNameInput = self:Input{
         Name = "Config name",
-        Placeholder = a.ConfigName,
-        Callback = function(a, c) if c and #a > 0 then b:Save(a) end end
+        Placeholder = window.ConfigName,
+        Callback = function(configName, enterPressed)
+            if enterPressed and #configName > 0 then manager:Save(configName) end
+        end
     }
-    local c = self:Dropdown{
+    local configDropdown = self:Dropdown{
         Name = "Saved configs",
-        Options = a:ListConfigs(),
-        Default = a.ConfigName,
-        Callback = function(a) if a then e:Set(a, true) end end
+        Options = window:ListConfigs(),
+        Default = window.ConfigName,
+        Callback = function(configName)
+            if configName then configNameInput:Set(configName, true) end
+        end
     }
-    function b:Refresh() c:Refresh(a:ListConfigs(), true) end
-    function b:Save(e)
-        e = e or c:Get() or a.ConfigName
-        local d, f = a:SaveConfig(e)
-        b:Refresh()
-        if d then c:Set(a.ConfigName, true) end
-        a:Notify{Title = d and "Config saved" or "Save failed", Content = d and a.ConfigName or tostring(f), Type = d and "Success" or "Error", Duration = 3}
+    window._configStatusLabel = self:Label{Name = "Profile status", Text = "No saved profile"}
+    window:_updateConfigStatus()
+
+    function manager:Refresh()
+        configDropdown:Refresh(window:ListConfigs(), true)
+        window:_updateConfigStatus()
     end
-    function b:Load(b)
-        b = b or c:Get()
-        if not b then return end
-        local d, e = a:LoadConfig(b)
-        a:Notify{Title = d and "Config loaded" or "Load failed", Content = d and b or tostring(e), Type = d and "Success" or "Error", Duration = 3}
+
+    function manager:Save(configName)
+        configName = configName or configDropdown:Get() or window.ConfigName
+        local success, saveError = window:SaveConfig(configName)
+        manager:Refresh()
+        if success then configDropdown:Set(window.ConfigName, true) end
+        window:Notify{
+            Title = success and "Config saved" or "Save failed",
+            Content = success and window.ConfigName or tostring(saveError),
+            Type = success and "Success" or "Error",
+            Duration = 3
+        }
+        return success, saveError
     end
-    function b:Delete(d)
-        d = d or c:Get()
-        if not d then return end
-        local e, f = a:DeleteConfig(d)
-        b:Refresh()
-        a:Notify{Title = e and "Config deleted" or "Delete failed", Content = e and d, Type = e and "Info" or "Error", Duration = 3}
+
+    local function loadConfig(configName)
+        local success, loadError = window:LoadConfig(configName)
+        if success then
+            configNameInput:Set(window.ConfigName, true)
+            configDropdown:Set(window.ConfigName, true)
+        end
+        window:_updateConfigStatus()
+        window:Notify{
+            Title = success and "Config loaded" or "Load failed",
+            Content = success and window.ConfigName or tostring(loadError),
+            Type = success and "Success" or "Error",
+            Duration = 3
+        }
+        return success, loadError
     end
-    self:Button{Name = "Save", Desc = "Writes every flagged element to the selected name", Icon = "save", Style = "Primary", Callback = function()
-        local a = e:Get()
-        b:Save(#a > 0 and a or nil)
-    end}
-    self:Button{Name = "Load", Icon = "folder-open", Callback = function() b:Load() end}
-    self:Button{Name = "Delete", Icon = "trash-2", Callback = function()
-        local d = c:Get()
-        if not d then return end
-        a:Confirm{Title = "Delete config", Content = "Remove " .. d .. "? This cannot be undone.", Icon = "trash-2", ConfirmText = "Delete", Callback = function() b:Delete(d) end}
-    end}
-    self:Toggle{Name = "Auto save", Desc = "Save whenever a flagged element changes", Default = a._autoSaveEnabled, Callback = function(b) a:SetAutoSave(b) end}
-    return b
+
+    function manager:Load(configName)
+        configName = configName or configDropdown:Get()
+        if not configName then return false, "no config selected" end
+        if window:IsConfigDirty() then
+            window:Confirm{
+                Title = "Discard unsaved changes?",
+                Content = "Loading " .. configName .. " will replace your unsaved changes.",
+                Icon = "folder-open",
+                ConfirmText = "Load",
+                Callback = function() loadConfig(configName) end
+            }
+            return true
+        end
+        return loadConfig(configName)
+    end
+
+    function manager:Delete(configName)
+        configName = configName or configDropdown:Get()
+        if not configName then return false, "no config selected" end
+        local success, deleteError = window:DeleteConfig(configName)
+        manager:Refresh()
+        window:Notify{
+            Title = success and "Config deleted" or "Delete failed",
+            Content = success and configName or tostring(deleteError),
+            Type = success and "Info" or "Error",
+            Duration = 3
+        }
+        return success, deleteError
+    end
+
+    function manager:Export()
+        return window:ExportConfig()
+    end
+
+    function manager:Import(configJson, suppressCallbacks)
+        local success, importError = window:ImportConfig(configJson, suppressCallbacks)
+        if success then manager:Refresh() end
+        return success, importError
+    end
+
+    self:Button{
+        Name = "Save",
+        Desc = "Writes every flagged element to the selected profile",
+        Icon = "save",
+        Style = "Primary",
+        Callback = function()
+            local configName = configNameInput:Get()
+            manager:Save(#configName > 0 and configName or nil)
+        end
+    }
+    self:Button{
+        Name = "Load",
+        Icon = "folder-open",
+        Callback = function() manager:Load() end
+    }
+    self:Button{
+        Name = "Delete",
+        Icon = "trash-2",
+        Callback = function()
+            local configName = configDropdown:Get()
+            if not configName then return end
+            window:Confirm{
+                Title = "Delete config",
+                Content = "Remove " .. configName .. "? This cannot be undone.",
+                Icon = "trash-2",
+                ConfirmText = "Delete",
+                Callback = function() manager:Delete(configName) end
+            }
+        end
+    }
+    self:Toggle{
+        Name = "Auto save",
+        Desc = "Save whenever a flagged element changes",
+        Default = window._autoSaveEnabled,
+        Callback = function(enabled) window:SetAutoSave(enabled) end
+    }
+    return manager
 end
 
 function k:ThemePicker(a)
@@ -2035,7 +2185,7 @@ local function ax()
         elseif typeof(getexecutorname) == "function" then a = getexecutorname() end
     end)
     if type(a) == "string" and #a > 0 then return a end
-    return ab:IsStudio() and "Studio" or "Unknown"
+    return runService:IsStudio() and "Studio" or "Unknown"
 end
 
 local function ay()
@@ -2061,7 +2211,7 @@ local function aA(a)
                 local a = b{Url = "https://ipinfo.io/json", Method = "GET"}
                 local d = type(a) == "table" and (a.Body or a.body) or nil
                 if type(d) == "string" then
-                    local a = H:JSONDecode(d)
+                    local a = httpService:JSONDecode(d)
                     if type(a) == "table" and a.country then
                         local b = az[a.country] or a.country
                         c = a.city and a.city .. ", " .. b or b
@@ -2073,16 +2223,136 @@ local function aA(a)
     end)
 end
 
-local aB = {Info = O, Success = "Success", Warning = "Warning", Error = "Error"}
+local aB = {Info = accentColorKey, Success = "Success", Warning = "Warning", Error = "Error"}
 
 local h = {}
 h.__index = h
+
+local offlineTranslations = {
+    Spanish = {
+        ["Quick settings"] = "Ajustes rápidos",
+        Theme = "Tema",
+        Language = "Idioma",
+        Done = "Listo",
+        Home = "Inicio",
+        Settings = "Configuración",
+        Profiles = "Perfiles",
+        ["JSON import and export"] = "Importar y exportar JSON",
+        ["Export JSON"] = "Exportar JSON",
+        ["Import JSON"] = "Importar JSON",
+        Search = "Buscar",
+        ["Search tabs and controls"] = "Buscar pestañas y controles",
+    },
+    French = {
+        ["Quick settings"] = "Réglages rapides",
+        Theme = "Thème",
+        Language = "Langue",
+        Done = "Terminé",
+        Home = "Accueil",
+        Settings = "Paramètres",
+        Profiles = "Profils",
+        ["JSON import and export"] = "Importer et exporter JSON",
+        ["Export JSON"] = "Exporter JSON",
+        ["Import JSON"] = "Importer JSON",
+        Search = "Rechercher",
+        ["Search tabs and controls"] = "Rechercher des onglets et contrôles",
+    },
+    Portuguese = {
+        ["Quick settings"] = "Configurações rápidas",
+        Theme = "Tema",
+        Language = "Idioma",
+        Done = "Concluído",
+        Home = "Início",
+        Settings = "Configurações",
+        Profiles = "Perfis",
+        ["JSON import and export"] = "Importar e exportar JSON",
+        ["Export JSON"] = "Exportar JSON",
+        ["Import JSON"] = "Importar JSON",
+        Search = "Pesquisar",
+        ["Search tabs and controls"] = "Pesquisar abas e controles",
+    },
+    Japanese = {
+        ["Quick settings"] = "クイック設定",
+        Theme = "テーマ",
+        Language = "言語",
+        Done = "完了",
+        Home = "ホーム",
+        Settings = "設定",
+        Profiles = "プロフィール",
+        ["JSON import and export"] = "JSONのインポートとエクスポート",
+        ["Export JSON"] = "JSONをエクスポート",
+        ["Import JSON"] = "JSONをインポート",
+        Search = "検索",
+        ["Search tabs and controls"] = "タブとコントロールを検索",
+    },
+    Korean = {
+        ["Quick settings"] = "빠른 설정",
+        Theme = "테마",
+        Language = "언어",
+        Done = "완료",
+        Home = "홈",
+        Settings = "설정",
+        Profiles = "프로필",
+        ["JSON import and export"] = "JSON 가져오기 및 내보내기",
+        ["Export JSON"] = "JSON 내보내기",
+        ["Import JSON"] = "JSON 가져오기",
+        Search = "검색",
+        ["Search tabs and controls"] = "탭 및 컨트롤 검색",
+    },
+}
+
+local function getOfflineTranslationMap(configured, language)
+    if type(configured) == "table" then
+        local languageMap = configured[language]
+        if type(languageMap) == "table" then return languageMap end
+        for _, value in pairs(configured) do
+            if type(value) == "string" then return configured end
+        end
+    end
+    return offlineTranslations[language] or {}
+end
 
 function e.Window(ac, k)
     local H, q, I, M, J, B = "NexoraUI", "Frame", "CanvasGroup", "UIListLayout", "AbsoluteSize", "table"
     k = n(k, {Name = "Title", LoadingSubtitle = "Subtitle", ToggleUIKeybind = "Keybind"})
     if k.Theme ~= nil then e:SetTheme(k.Theme) end
-    local V = UDim2.fromOffset(700, 410)
+    local languageOptions = {}
+    if type(k.LanguageOptions) == "table" then
+        for _, language in ipairs(k.LanguageOptions) do
+            if type(language) == "string" and language ~= "" then
+                table.insert(languageOptions, language)
+            end
+        end
+    end
+    if #languageOptions == 0 then
+        languageOptions = {"English", "Spanish", "French", "Portuguese", "Japanese", "Korean"}
+    end
+    local sourceLanguage = type(k.SourceLanguage) == "string" and k.SourceLanguage ~= ""
+        and k.SourceLanguage or "English"
+    if not table.find(languageOptions, sourceLanguage) then
+        table.insert(languageOptions, 1, sourceLanguage)
+    end
+    local language = type(k.Language) == "string" and k.Language ~= "" and k.Language or languageOptions[1]
+    if not table.find(languageOptions, language) then
+        table.insert(languageOptions, language)
+    end
+    local translationProvider = k.TranslationProvider
+    if k.TranslationProvider ~= nil and type(k.TranslationProvider) ~= "function" then
+        warn("[Nexora] TranslationProvider must be a function and will be ignored")
+    end
+    if k.TranslationRemote ~= nil
+        and (typeof(k.TranslationRemote) ~= "Instance" or not k.TranslationRemote:IsA("RemoteFunction")) then
+        warn("[Nexora] TranslationRemote must be a RemoteFunction and will be ignored")
+    end
+    if type(translationProvider) ~= "function"
+        and typeof(k.TranslationRemote) == "Instance"
+        and k.TranslationRemote:IsA("RemoteFunction") then
+        local translationRemote = k.TranslationRemote
+        translationProvider = function(texts, targetLanguage)
+            return translationRemote:InvokeServer(targetLanguage, texts)
+        end
+    end
+    local V = UDim2.fromOffset(620, 380)
     local N = F(k.Keybind) or Enum.KeyCode.LeftShift
     local d = setmetatable({
         Tabs = {},
@@ -2090,8 +2360,23 @@ function e.Window(ac, k)
         CurrentTab = nil,
         Open = true,
         Keybind = N,
+        Language = language,
+        LanguageOptions = languageOptions,
+        _sourceLanguage = sourceLanguage,
+        _translationProvider = translationProvider,
+        _languageChangedCallback = k.OnLanguageChanged,
+        _offlineTranslations = k.OfflineTranslations,
+        _translationCache = {},
+        _translationInFlight = {},
+        _translationRecords = setmetatable({}, {__mode = "k"}),
         _connections = {},
         _controls = {},
+        _searchControls = {},
+        _searchQuery = "",
+        _configBaselineSet = false,
+        _configHasSavedProfile = false,
+        _configDirty = false,
+        _applyingConfig = false,
         _inputListeners = {Began = {}, Changed = {}, Ended = {}, Render = {}},
         _frameSteps = {},
         _destroyed = false
@@ -2102,7 +2387,7 @@ function e.Window(ac, k)
         end
     end
     local X = C"Render"
-    table.insert(d._connections, ab.RenderStepped:Connect(function(a)
+    table.insert(d._connections, runService.RenderStepped:Connect(function(a)
         X(a)
         for c, b in ipairs(d._frameSteps) do b(a) end
     end))
@@ -2144,6 +2429,7 @@ function e.Window(ac, k)
         Name = "Body",
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = a.Background,
+        BackgroundTransparency = uiTransparency,
         BorderSizePixel = 0,
         Parent = y
     })
@@ -2176,10 +2462,33 @@ function e.Window(ac, k)
     d._logo = Q
     d._titleLabel = f{Position = UDim2.fromOffset(60, 25), Size = UDim2.new(1, -70, 0, 20), Text = k.Title or "Nexora", TextSize = 20, Parent = K}
     d._subtitleLabel = f{Position = UDim2.fromOffset(60, 45), Size = UDim2.new(1, -70, 0, 14), Text = k.Subtitle or "", TextSize = 13, FontFace = j.Regular, TextColor3 = a.Muted, Parent = K}
+    local searchBox = c("TextBox", {
+        Name = "Search",
+        Position = UDim2.fromOffset(12, 78),
+        Size = UDim2.new(1, -24, 0, 30),
+        BackgroundColor3 = a.Surface,
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = "Search tabs and controls",
+        PlaceholderColor3 = a.Muted,
+        TextColor3 = a.Text,
+        TextSize = 13,
+        FontFace = j.Regular,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+        Parent = D
+    })
+    g(searchBox, UDim.new(0, 7))
+    i(searchBox)
+    o(searchBox, 10, 10)
+    d._searchBox = searchBox
+    searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+        d:_applySearch(searchBox.Text)
+    end)
     local t = c("ScrollingFrame", {
         Name = "Tabs",
-        Position = UDim2.fromOffset(0, 80),
-        Size = UDim2.new(1, 0, 1, -116),
+        Position = UDim2.fromOffset(0, 116),
+        Size = UDim2.new(1, 0, 1, -152),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 0,
@@ -2248,6 +2557,17 @@ function e.Window(ac, k)
         Parent = l
     })
     d.Content = G
+    d._searchEmptyLabel = f{
+        AnchorPoint = Vector2.new(.5, .5),
+        Position = UDim2.fromScale(.5, .5),
+        Size = UDim2.new(1, -48, 0, 24),
+        Text = "",
+        TextColor3 = a.Muted,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Visible = false,
+        ZIndex = 5,
+        Parent = G
+    }
     d._outLayer = c(I, {Name = "TransitionOut", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 2, Parent = G})
     d._inLayer = c(I, {Name = "TransitionIn", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 3, Parent = G})
     local w = c("TextButton", {
@@ -2269,6 +2589,122 @@ function e.Window(ac, k)
     w.MouseEnter:Connect(function() b(w, {BackgroundTransparency = 0, TextColor3 = a.Text}, .15) end)
     w.MouseLeave:Connect(function() b(w, {BackgroundTransparency = 1, TextColor3 = a.Muted}, .2) end)
     w.MouseButton1Click:Connect(function() d:Toggle(false) end)
+    if k.Settings ~= false then
+        local settingsButton = c("TextButton", {
+            Name = "SettingsButton",
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, -54, 0, 14),
+            Size = UDim2.fromOffset(34, 34),
+            BackgroundColor3 = a.Surface2,
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 5,
+            Parent = G
+        })
+        g(settingsButton, UDim.new(0, 8))
+        local settingsStroke = i(settingsButton, a.Stroke, 1)
+        local settingsIcon = c("ImageLabel", {
+            AnchorPoint = Vector2.new(.5, .5),
+            Position = UDim2.fromScale(.5, .5),
+            Size = UDim2.fromOffset(18, 18),
+            BackgroundTransparency = 1,
+            ImageColor3 = a.Muted,
+            ZIndex = 6,
+            Parent = settingsButton
+        })
+        u(settingsIcon, "settings")
+        settingsButton.MouseEnter:Connect(function()
+            b(settingsButton, {BackgroundTransparency = 0, TextColor3 = a.Text}, .15)
+            b(settingsStroke, {Transparency = 0}, .15)
+            b(settingsIcon, {ImageColor3 = a.Text}, .15)
+        end)
+        settingsButton.MouseLeave:Connect(function()
+            b(settingsButton, {BackgroundTransparency = 1}, .2)
+            b(settingsStroke, {Transparency = 1}, .2)
+            b(settingsIcon, {ImageColor3 = a.Muted}, .2)
+        end)
+        settingsButton.MouseButton1Click:Connect(function()
+            if d._quickSettingsDialog then
+                d._quickSettingsDialog.Close()
+                d._quickSettingsDialog = nil
+                return
+            end
+
+            local fallback = getOfflineTranslationMap(d._offlineTranslations, d.Language)
+            local dialog
+            dialog = d:Dialog{
+                Title = "Quick settings",
+                Width = 352,
+                ContentHeight = 112,
+                CloseOnBackdrop = true,
+                ContentBuilder = function(contentFrame)
+                    c(M, {
+                        SortOrder = Enum.SortOrder.LayoutOrder,
+                        Padding = UDim.new(0, 8),
+                        Parent = contentFrame
+                    })
+                    local dropdownContext = setmetatable({
+                        Window = d,
+                        List = contentFrame,
+                        _order = 0,
+                    }, controlMethods)
+                    local themeControl
+                    themeControl = dropdownContext:ThemePicker{
+                        Name = fallback.Theme or "Theme",
+                        Callback = function(themeName)
+                            if not themeName then
+                                themeControl:Set(e.ThemeName, true)
+                            end
+                        end,
+                    }
+                    local languageControl
+                    languageControl = dropdownContext:Dropdown{
+                        Name = fallback.Language or "Language",
+                        Options = d.LanguageOptions,
+                        Default = d.Language,
+                        SearchAfter = 6,
+                        Callback = function(language)
+                            if language then
+                                d:SetLanguage(language)
+                            else
+                                languageControl:Set(d.Language, true)
+                            end
+                        end,
+                    }
+                    themeControl._frame:SetAttribute("NexoraNoTranslate", true)
+                    languageControl._frame:SetAttribute("NexoraNoTranslate", true)
+                    d:_unregisterSearchControl(themeControl)
+                    d:_unregisterSearchControl(languageControl)
+                    themeControl._searchEntry = nil
+                    languageControl._searchEntry = nil
+                    d._quickSettingsThemeControl = themeControl
+                    d._quickSettingsLanguageControl = languageControl
+                    for _, instance in ipairs(contentFrame:GetDescendants()) do
+                        if instance:IsA("GuiObject") then instance.ZIndex = 42 end
+                    end
+                end,
+                Buttons = {
+                    {
+                        Title = "Done",
+                        Variant = "Primary",
+                        Callback = function()
+                            if d._quickSettingsDialog == dialog then
+                                d._quickSettingsDialog = nil
+                            end
+                        end,
+                    },
+                },
+                OnCancel = function()
+                    if d._quickSettingsDialog == dialog then
+                        d._quickSettingsDialog = nil
+                    end
+                end,
+            }
+            d._quickSettingsDialog = dialog
+        end)
+        d._settingsButton = settingsButton
+    end
     local L = c(q, {
         Name = "Notifications",
         AnchorPoint = Vector2.new(1, 1),
@@ -2292,6 +2728,7 @@ function e.Window(ac, k)
     d.MaxSize = k.MaxSize
     d.KeepOnScreen = k.KeepOnScreen ~= false
     local A = k.ConfigurationSaving
+    d.ConfigurationSavingEnabled = type(A) == B and A.Enabled ~= false
     if type(A) == B and A.Enabled ~= false then
         d.ConfigFolder = A.FolderName or H
         d.ConfigName = A.FileName or "default"
@@ -2319,6 +2756,16 @@ function e.Window(ac, k)
         if typeof(syn) == "table" and typeof(syn.protect_gui) == "function" then syn.protect_gui(s) end
     end)
     s.Parent = k.Parent or as()
+    table.insert(d._connections, s.DescendantAdded:Connect(function()
+        if d.Language == d._sourceLanguage or d._translationRefreshQueued then return end
+        d._translationRefreshQueued = true
+        task.defer(function()
+            d._translationRefreshQueued = false
+            if not d._destroyed and s.Parent then
+                d:_refreshLanguageTranslations()
+            end
+        end)
+    end))
     O.Scale = .9
     l.GroupTransparency = 1
     P.ImageTransparency = 1
@@ -2336,7 +2783,9 @@ function e.Window(ac, k)
     d._introDone = false
     table.insert(e.Windows, d)
     if k.Home then d:_buildHome(type(k.Home) == B and k.Home or {}) end
-    if next(e.Themes) == nil then
+    if k.Settings ~= false then d:_buildSettings() end
+    if d.Language ~= d._sourceLanguage then d:SetLanguage(d.Language) end
+    if next(e.Themes) == nil and not isStudio then
         task.defer(function()
             d:Notify{Title = "Themes unavailable", Content = "Config/Themes.lua could not be used. Check the console for details.", Type = "Warning", Duration = 8}
         end)
@@ -2358,6 +2807,75 @@ function e.Window(ac, k)
 end
 
 e.CreateWindow = e.Window
+
+local function searchTextMatches(query, title, description)
+    if query == "" then return true end
+    local searchableText = (tostring(title or "") .. " " .. tostring(description or "")):lower()
+    return string.find(searchableText, query, 1, true) ~= nil
+end
+
+function h:_registerSearchControl(tab, control, frame, options)
+    if not frame or not options.Name then return end
+    local searchEntry = {
+        Tab = tab,
+        Control = control,
+        Frame = frame,
+        Name = tostring(options.Name),
+        Description = options.Desc or options.Description or options.Content,
+    }
+    control._searchEntry = searchEntry
+    table.insert(self._searchControls, searchEntry)
+    self:_applySearch(self._searchBox.Text)
+end
+
+function h:_unregisterSearchControl(control)
+    for index = #self._searchControls, 1, -1 do
+        if self._searchControls[index].Control == control then
+            table.remove(self._searchControls, index)
+            break
+        end
+    end
+    self:_applySearch(self._searchBox.Text)
+end
+
+function h:_applySearch(searchQuery)
+    searchQuery = string.lower(tostring(searchQuery or "")):match("^%s*(.-)%s*$")
+    self._searchQuery = searchQuery
+    local firstVisibleTab
+
+    for _, tab in ipairs(self.Tabs) do
+        local tabMatches = searchTextMatches(searchQuery, tab.Name, tab.Description)
+        local controlMatches = false
+        for index = #self._searchControls, 1, -1 do
+            local searchEntry = self._searchControls[index]
+            if not searchEntry.Frame.Parent then
+                table.remove(self._searchControls, index)
+            elseif searchEntry.Tab == tab then
+                local matches = searchTextMatches(searchQuery, searchEntry.Name, searchEntry.Description)
+                controlMatches = controlMatches or matches
+                local shouldShow = searchQuery == "" or tabMatches or matches
+                searchEntry.Control._searchHidden = not shouldShow
+                searchEntry.Frame.Visible = searchEntry.Control.Visible and shouldShow
+            end
+        end
+
+        tab._searchVisible = searchQuery == "" or tabMatches or controlMatches
+        tab._button.Visible = self._introDone and tab._searchVisible
+        if tab._searchVisible and not firstVisibleTab then
+            firstVisibleTab = tab
+        end
+    end
+
+    if firstVisibleTab and (not self.CurrentTab or not self.CurrentTab._searchVisible) then
+        self:SelectTab(firstVisibleTab)
+    end
+
+    local hasResults = firstVisibleTab ~= nil
+    self._searchEmptyLabel.Visible = searchQuery ~= "" and not hasResults
+    if searchQuery ~= "" and not hasResults then
+        self._searchEmptyLabel.Text = 'No results for "' .. searchQuery .. '"'
+    end
+end
 
 local function C(a, b, d)
     local e = a[b]:ToHex()
@@ -2403,7 +2921,7 @@ local function ak(a)
     elseif type(a) == "table" then
         local c = e.Themes[a.Base or "Default"] or e.Themes.Default or e.Theme
         local b = table.clone(c)
-        for d, c in ipairs(K) do if typeof(a[c]) == "Color3" then b[c] = a[c] end end
+        for d, c in ipairs(themeColorKeys) do if typeof(a[c]) == "Color3" then b[c] = a[c] end end
         return b, a.Name or "Custom"
     end
     warn"[Nexora] SetTheme expects a theme name or a table of colours"
@@ -2425,26 +2943,26 @@ function e:AddTheme(a, c)
     return b ~= nil
 end
 
-local X = 0
+local themeTransitionVersion = 0
 
 function e:SetTheme(g)
     local b, h = ak(g)
     if not b then return false end
     local c, d = {}, {}
-    for c, a in ipairs(K) do d[b[a]:ToHex()] = true end
-    for h, d in ipairs(K) do
+    for c, a in ipairs(themeColorKeys) do d[b[a]:ToHex()] = true end
+    for h, d in ipairs(themeColorKeys) do
         local e, f = a[d], b[d]
         local g = e:ToHex()
         if e ~= f and c[g] == nil then c[g] = f end
     end
-    for d, c in ipairs(K) do a[c] = b[c] end
+    for d, c in ipairs(themeColorKeys) do a[c] = b[c] end
     e.ThemeName = h
     aj(c)
-    X += 1
-    local i = X
+    themeTransitionVersion += 1
+    local i = themeTransitionVersion
     local f = {}
     for a, b in pairs(c) do if not d[a] then f[a] = b end end
-    task.delay(.6, function() if i == X then aj(f) end end)
+    task.delay(.6, function() if i == themeTransitionVersion then aj(f) end end)
     return true
 end
 
@@ -2568,7 +3086,10 @@ end
 function h:_playIntro(c)
     if self._introDone then return end
     self._introDone = true
-    task.delay(1, function() self._autoSaveReady = true end)
+    task.delay(1, function()
+        self._autoSaveReady = true
+        self._configBaselineSet = true
+    end)
     local a, d, e, f = self.Root, self.Body, self.Shadow, self.Scale
     if self.CurrentTab then self:_revealCards(self.CurrentTab, c and .15 or .25) end
     a.Visible = true
@@ -2586,7 +3107,13 @@ function h:_playIntro(c)
         b(self.BodyStroke, {Transparency = 0}, .35)
     end
     if not c then b(e, {ImageTransparency = .6}, .5) end
-    for a, b in ipairs(self.Tabs) do al(b._button, .1 + a * .05, true) end
+    for a, b in ipairs(self.Tabs) do
+        if b._searchVisible then
+            al(b._button, .1 + a * .05, true)
+        else
+            b._button.Visible = false
+        end
+    end
     self.Indicator.Visible = false
     task.delay(.15 + #self.Tabs * .05, function()
         if self.CurrentTab then self:_placeIndicator(self.CurrentTab) end
@@ -2863,116 +3390,456 @@ function h:_enableResize(i)
     end)
 end
 
-local function aF(a)
-    a = tostring(a or ""):gsub('[%c/\\:%*%?"<>|]', ""):gsub("%.%.+", "."):gsub("^[%s%.]+", ""):gsub("[%s%.]+$", "")
-    if a == "" then return nil end
-    return a
+local configSchemaVersion = 1
+
+local function sanitizeConfigName(configName)
+    configName = tostring(configName or "")
+        :gsub('[%c/\\:%*%?"<>|]', "")
+        :gsub("%.%.+", ".")
+        :gsub("^[%s%.]+", "")
+        :gsub("[%s%.]+$", "")
+    if configName == "" then return nil end
+    return configName
 end
 
-local function Y(b, c)
-    local a = aF(c)
-    if not a then return nil, "invalid config name" end
-    return b.ConfigFolder .. "/" .. a .. ".json", a
+local function getConfigPath(window, configName)
+    local safeName = sanitizeConfigName(configName)
+    if not safeName then return nil, "invalid config name" end
+    return window.ConfigFolder .. "/" .. safeName .. ".json", safeName
 end
 
-local function Z()
-    local a = "function"
-    return type(writefile) == a and type(readfile) == a and type(isfile) == a
+local function hasConfigFileApis()
+    return type(writefile) == "function"
+        and type(readfile) == "function"
+        and type(isfile) == "function"
 end
 
-local function aG(a)
-    if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(a) then
-        makefolder(a)
+local function ensureConfigFolder(folderName)
+    if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(folderName) then
+        makefolder(folderName)
     end
 end
 
-local function aH(c)
-    local b = c._type
-    local a = c:Get()
-    if b == "Keybind" then return {Type = b, Value = a and a.Name or nil}
-    elseif b == "ColorPicker" then return {Type = b, Value = {a.R, a.G, a.B}} end
-    return {Type = b, Value = a}
-end
-
-local function aI(b, e, c)
-    local d = b._type
-    local a = e.Value
-    if d == "Keybind" then b:Set(F(a), c)
-    elseif d == "ColorPicker" then
-        if type(a) == "table" then b:Set(Color3.new(a[1], a[2], a[3]), c) end
-    elseif a ~= nil then b:Set(a, c) end
-end
-
-function h:SaveConfig(e)
-    if not Z() then return false, "file API unavailable" end
-    local a, b = Y(self, e or self.ConfigName)
-    if not a then return false, b end
-    local c = {}
-    for b, a in pairs(self.Flags) do
-        if a._type and type(a.Get) == "function" then c[b] = aH(a) end
+local function serializeControl(control)
+    local value = control:Get()
+    if control._type == "Keybind" then
+        return {Type = control._type, Value = value and value.Name or nil}
+    elseif control._type == "ColorPicker" then
+        return {Type = control._type, Value = {value.R, value.G, value.B}}
     end
-    local d, f = pcall(function()
-        aG(self.ConfigFolder)
-        writefile(a, H:JSONEncode(c))
-    end)
-    if d then self.ConfigName = b end
-    return d, f
+    return {Type = control._type, Value = value}
 end
 
-function h:LoadConfig(a, e)
-    if not Z() then return false, "file API unavailable" end
-    local b, c = Y(self, a or self.ConfigName)
-    if not b then return false, c end
-    a = c
-    if not isfile(b) then return false, "no config named " .. a end
-    local f, d = pcall(function() return H:JSONDecode(readfile(b)) end)
-    if not f or type(d) ~= "table" then return false, "config is not valid JSON" end
-    local g = self._autoSaveEnabled
-    self._autoSaveEnabled = false
-    for c, b in pairs(d) do
-        local a = self.Flags[c]
-        if a and type(a.Set) == "function" and type(b) == "table" and b.Type == a._type then
-            local d, f = pcall(aI, a, b, e == true)
-            if not d then warn("[Nexora] could not load flag " .. tostring(c) .. ": " .. tostring(f)) end
+local function isFiniteNumber(value)
+    return type(value) == "number" and value == value and value > -math.huge and value < math.huge
+end
+
+local function containsOption(options, value)
+    for _, option in ipairs(options or {}) do
+        if option == value then return true end
+    end
+    return false
+end
+
+local function isValidConfigValue(control, value)
+    local controlType = control._type
+    local options = control._options or {}
+    if controlType == "Toggle" then
+        return type(value) == "boolean"
+    elseif controlType == "Slider" or controlType == "Stepper" then
+        if not isFiniteNumber(value) then return false end
+        local minimum = math.min(options.Min or 0, options.Max or 100)
+        local maximum = math.max(options.Min or 0, options.Max or 100)
+        return value >= minimum and value <= maximum
+    elseif controlType == "Dropdown" then
+        local choices = options.Options or {}
+        if options.Multi then
+            if type(value) ~= "table" then return false end
+            for _, choice in ipairs(value) do
+                if not containsOption(choices, choice) then return false end
+            end
+            return true
         end
+        return value == nil or containsOption(choices, value)
+    elseif controlType == "Input" then
+        if type(value) ~= "string" then return false end
+        local maxLength = tonumber(options.MaxLength)
+        if maxLength and #value > maxLength then return false end
+        return options.Numeric ~= true or value == "" or tonumber(value) ~= nil
+    elseif controlType == "Keybind" then
+        return value == nil or (type(value) == "string" and F(value) ~= nil)
+    elseif controlType == "ColorPicker" then
+        if type(value) ~= "table" or #value ~= 3 then return false end
+        for _, component in ipairs(value) do
+            if not isFiniteNumber(component) or component < 0 or component > 1 then
+                return false
+            end
+        end
+        return true
+    elseif controlType == "Progress" then
+        return isFiniteNumber(value) and value >= 0 and value <= 1
     end
-    self._autoSaveEnabled = g
-    self._autoSaveReady = true
-    self.ConfigName = a
     return true
 end
 
-function h:DeleteConfig(c)
-    if not Z() or type(delfile) ~= "function" then return false, "file API unavailable" end
-    local a, b = Y(self, c)
-    if not a then return false, b end
-    if not isfile(a) then return false, "no config named " .. b end
-    local d, e = pcall(delfile, a)
-    return d, e
+local function validateConfigData(window, configData)
+    if type(configData) ~= "table" then return nil, "config must be a JSON object" end
+
+    local savedFlags
+    if configData.SchemaVersion == nil then
+        savedFlags = configData
+    else
+        if type(configData.SchemaVersion) ~= "number" then
+            return nil, "config schema version must be a number"
+        end
+        if configData.SchemaVersion % 1 ~= 0 then
+            return nil, "config schema version must be an integer"
+        end
+        if configData.SchemaVersion > configSchemaVersion then
+            return nil, "config was created by a newer Nexora version"
+        end
+        if configData.SchemaVersion < 1 then
+            return nil, "unsupported config schema version"
+        end
+        if type(configData.Flags) ~= "table" then
+            return nil, "config Flags must be a JSON object"
+        end
+        savedFlags = configData.Flags
+    end
+
+    local validatedFlags = {}
+    for flagName, savedControl in pairs(savedFlags) do
+        if type(flagName) ~= "string" then
+            return nil, "config flag names must be strings"
+        end
+        local control = window.Flags[flagName]
+        if control then
+            if type(savedControl) ~= "table" then
+                return nil, "invalid value for flag " .. tostring(flagName)
+            end
+            if savedControl.Type ~= control._type then
+                return nil, "control type mismatch for flag " .. tostring(flagName)
+            end
+            if type(control.Set) ~= "function" then
+                return nil, "flag cannot be loaded: " .. tostring(flagName)
+            end
+            if not isValidConfigValue(control, savedControl.Value) then
+                return nil, "invalid value for flag " .. tostring(flagName)
+            end
+            validatedFlags[flagName] = savedControl
+        end
+    end
+
+    return validatedFlags
+end
+
+local function applyConfigValue(control, savedControl, suppressCallbacks)
+    local value = savedControl.Value
+    if control._type == "Keybind" then
+        control:Set(F(value), suppressCallbacks)
+    elseif control._type == "ColorPicker" then
+        control:Set(Color3.new(value[1], value[2], value[3]), suppressCallbacks)
+    elseif value ~= nil then
+        control:Set(value, suppressCallbacks)
+    end
+end
+
+local function createConfigData(window, configName)
+    local savedFlags = {}
+    for flagName, control in pairs(window.Flags) do
+        if control._type and type(control.Get) == "function" then
+            savedFlags[flagName] = serializeControl(control)
+        end
+    end
+    return {
+        SchemaVersion = configSchemaVersion,
+        Name = configName,
+        SavedAt = os.time(),
+        Flags = savedFlags
+    }
+end
+
+function h:ValidateConfig(configJson)
+    local decoded, configData
+    if type(configJson) == "string" then
+        decoded, configData = pcall(function() return httpService:JSONDecode(configJson) end)
+        if not decoded then return false, "config is not valid JSON: " .. tostring(configData) end
+    else
+        configData = configJson
+    end
+    local validatedFlags, validationError = validateConfigData(self, configData)
+    if not validatedFlags then return false, validationError end
+    return true
+end
+
+function h:ExportConfig()
+    local success, result = pcall(function()
+        return httpService:JSONEncode(createConfigData(self, self.ConfigName))
+    end)
+    if not success then return nil, tostring(result) end
+    return result
+end
+
+function h:ImportConfig(configJson, suppressCallbacks)
+    if type(configJson) ~= "string" then return false, "config must be a JSON string" end
+    local decoded, configData = pcall(function() return httpService:JSONDecode(configJson) end)
+    if not decoded then return false, "config is not valid JSON: " .. tostring(configData) end
+    local validatedFlags, validationError = validateConfigData(self, configData)
+    if not validatedFlags then return false, validationError end
+
+    local previousValues = {}
+    for flagName in pairs(validatedFlags) do
+        previousValues[flagName] = serializeControl(self.Flags[flagName])
+    end
+
+    self._applyingConfig = true
+    local failures = {}
+    for flagName, savedControl in pairs(validatedFlags) do
+        local success, applyError = pcall(applyConfigValue, self.Flags[flagName], savedControl, suppressCallbacks == true)
+        if not success then
+            table.insert(failures, tostring(flagName) .. ": " .. tostring(applyError))
+        end
+    end
+    if #failures > 0 then
+        local rollbackFailures = {}
+        for flagName, savedControl in pairs(previousValues) do
+            local success, rollbackError = pcall(applyConfigValue, self.Flags[flagName], savedControl, true)
+            if not success then
+                table.insert(rollbackFailures, tostring(flagName) .. ": " .. tostring(rollbackError))
+            end
+        end
+        self._applyingConfig = false
+        if #rollbackFailures > 0 then
+            self._configBaselineSet = true
+            self._configDirty = true
+            self:_updateConfigStatus()
+            table.insert(failures, "rollback failed: " .. table.concat(rollbackFailures, "; "))
+        end
+        return false, "could not apply config values: " .. table.concat(failures, "; ")
+    end
+    self._applyingConfig = false
+
+    self._configBaselineSet = true
+    self._configHasSavedProfile = false
+    self._configDirty = true
+    self:_updateConfigStatus()
+    return true
+end
+
+function h:_buildSettings()
+    local settingsTab = self:Tab{
+        Name = "Settings",
+        Desc = "Profile import and export",
+        Icon = "settings",
+        _BuiltInSettings = true,
+    }
+    self.SettingsTab = settingsTab
+
+    settingsTab:Section("Profiles")
+    if self.ConfigurationSavingEnabled and hasConfigFileApis() then
+        settingsTab:ConfigManager()
+    elseif self.ConfigurationSavingEnabled then
+        settingsTab:Label{
+            Name = "File profiles unavailable",
+            Text = "This environment does not provide the required file APIs."
+        }
+    else
+        settingsTab:Label{
+            Name = "File profiles disabled",
+            Text = "Enable ConfigurationSaving to use local file profiles."
+        }
+    end
+
+    settingsTab:Section("JSON import and export")
+    local jsonCard, jsonStroke = G(settingsTab, "Frame", 112, {})
+    L(jsonCard, jsonStroke)
+    local jsonEditor = c("TextBox", {
+        Position = UDim2.fromOffset(8, 8),
+        Size = UDim2.new(1, -16, 1, -16),
+        BackgroundColor3 = a.Surface,
+        BackgroundTransparency = 0.12,
+        BorderSizePixel = 0,
+        ClearTextOnFocus = false,
+        MultiLine = true,
+        Text = "",
+        PlaceholderText = "Paste profile JSON here. Export fills this box.",
+        PlaceholderColor3 = a.Muted,
+        TextColor3 = a.Text,
+        TextSize = 12,
+        FontFace = j.Regular,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        TextWrapped = true,
+        Parent = jsonCard
+    })
+    g(jsonEditor, UDim.new(0, 6))
+    o(jsonEditor, 8, 8, 7, 7)
+
+    settingsTab:Button{
+        Name = "Export JSON",
+        Desc = "Create JSON for the current flagged controls",
+        Icon = "upload",
+        Callback = function()
+            local configJson, exportError = self:ExportConfig()
+            if not configJson then
+                self:Notify{Title = "Export failed", Content = tostring(exportError), Type = "Error"}
+                return
+            end
+            jsonEditor.Text = configJson
+            jsonEditor:CaptureFocus()
+            self:Notify{
+                Title = "Profile exported",
+                Content = "Copy the JSON from the text box.",
+                Type = "Success"
+            }
+        end
+    }
+
+    local function importJson()
+        local success, importError = self:ImportConfig(jsonEditor.Text)
+        if success then
+            if self._configManager then self._configManager:Refresh() end
+            self:Notify{Title = "Profile imported", Content = "The JSON values were applied.", Type = "Success"}
+        else
+            self:Notify{Title = "Import failed", Content = tostring(importError), Type = "Error"}
+        end
+    end
+
+    settingsTab:Button{
+        Name = "Import JSON",
+        Desc = "Validate and apply JSON from the text box",
+        Icon = "download",
+        Callback = function()
+            if self:IsConfigDirty() then
+                self:Confirm{
+                    Title = "Replace unsaved changes?",
+                    Content = "Importing this profile will replace the current flagged values.",
+                    Icon = "download",
+                    ConfirmText = "Import",
+                    Callback = importJson
+                }
+            else
+                importJson()
+            end
+        end
+    }
+end
+
+function h:SaveConfig(configName)
+    if not hasConfigFileApis() then return false, "file API unavailable" end
+    local filePath, safeName = getConfigPath(self, configName or self.ConfigName)
+    if not filePath then return false, safeName end
+    local success, saveError = pcall(function()
+        ensureConfigFolder(self.ConfigFolder)
+        writefile(filePath, httpService:JSONEncode(createConfigData(self, safeName)))
+    end)
+    if not success then return false, tostring(saveError) end
+    self.ConfigName = safeName
+    self._autoSaveReady = true
+    self._configBaselineSet = true
+    self._configHasSavedProfile = true
+    self._configDirty = false
+    self:_updateConfigStatus()
+    return true
+end
+
+function h:LoadConfig(configName, suppressCallbacks)
+    if not hasConfigFileApis() then return false, "file API unavailable" end
+    local filePath, safeName = getConfigPath(self, configName or self.ConfigName)
+    if not filePath then return false, safeName end
+    local fileExists, exists = pcall(isfile, filePath)
+    if not fileExists then return false, tostring(exists) end
+    if not exists then return false, "no config named " .. safeName end
+
+    local readSuccess, configJson = pcall(readfile, filePath)
+    if not readSuccess then return false, tostring(configJson) end
+    local importSuccess, importError = self:ImportConfig(configJson, suppressCallbacks == true)
+    if not importSuccess then return false, importError end
+
+    self.ConfigName = safeName
+    self._autoSaveReady = true
+    self._configBaselineSet = true
+    self._configHasSavedProfile = true
+    self._configDirty = false
+    self:_updateConfigStatus()
+    return true
+end
+
+function h:DeleteConfig(configName)
+    if not hasConfigFileApis() or type(delfile) ~= "function" then
+        return false, "file API unavailable"
+    end
+    local filePath, safeName = getConfigPath(self, configName)
+    if not filePath then return false, safeName end
+    local fileExists, exists = pcall(isfile, filePath)
+    if not fileExists then return false, tostring(exists) end
+    if not exists then return false, "no config named " .. safeName end
+    local success, deleteError = pcall(delfile, filePath)
+    if not success then return false, tostring(deleteError) end
+    if safeName == self.ConfigName then
+        self._configHasSavedProfile = false
+        self:_updateConfigStatus()
+    end
+    return true
 end
 
 function h:ListConfigs()
-    local a = {}
-    if type(listfiles) ~= "function" or type(isfolder) ~= "function" or not isfolder(self.ConfigFolder) then
-        return a
+    local configNames = {}
+    if type(listfiles) ~= "function" or type(isfolder) ~= "function" then
+        return configNames
     end
-    for d, c in ipairs(listfiles(self.ConfigFolder)) do
-        local b = c:match"([^/\\]+)%.json$"
-        if b then table.insert(a, b) end
+    local success, files = pcall(function()
+        if not isfolder(self.ConfigFolder) then return {} end
+        return listfiles(self.ConfigFolder)
+    end)
+    if not success then
+        warn("[Nexora] could not list configs: " .. tostring(files))
+        return configNames
     end
-    table.sort(a)
-    return a
+    for _, filePath in ipairs(files) do
+        local configName = filePath:match("([^/\\]+)%.json$")
+        if configName then table.insert(configNames, configName) end
+    end
+    table.sort(configNames)
+    return configNames
 end
 
-function h:SetAutoSave(a) self._autoSaveEnabled = a == true end
+function h:IsConfigDirty()
+    return self._configDirty == true
+end
+
+function h:_markConfigDirty()
+    if self._applyingConfig or not self._configBaselineSet then return end
+    self._configDirty = true
+    self:_updateConfigStatus()
+end
+
+function h:_updateConfigStatus()
+    if self._configStatusLabel then
+        if self._configDirty then
+            self._configStatusLabel:Set("Unsaved changes")
+        elseif self._configHasSavedProfile then
+            self._configStatusLabel:Set("Saved: " .. self.ConfigName)
+        else
+            self._configStatusLabel:Set("No saved profile")
+        end
+    end
+end
+
+function h:SetAutoSave(enabled)
+    self._autoSaveEnabled = enabled == true
+end
 
 function h:_autoSave()
-    if not self._autoSaveEnabled or self._destroyed or not self._autoSaveReady then return end
+    if not self._autoSaveEnabled or self._destroyed or self._applyingConfig or not self._autoSaveReady then return end
     if self._autoSavePending then return end
     self._autoSavePending = true
     task.delay(.5, function()
         self._autoSavePending = false
-        if not self._destroyed then self:SaveConfig(self.ConfigName) end
+        if not self._destroyed then
+            local success, saveError = self:SaveConfig(self.ConfigName)
+            if not success then warn("[Nexora] config autosave failed: " .. tostring(saveError)) end
+        end
     end)
 end
 
@@ -2997,6 +3864,7 @@ local function aK(e, h, d, j)
     local b = c("Frame", {
         Size = UDim2.new(.5, -4, 0, 62),
         BackgroundColor3 = a.Surface2,
+        BackgroundTransparency = uiTransparency,
         BorderSizePixel = 0,
         LayoutOrder = h,
         Parent = e
@@ -3072,27 +3940,34 @@ function h:_buildHome(d)
     local backgroundConfigUrl = "https://raw.githubusercontent.com/kielsvu/Nexora/refs/heads/main/Config/GameBackgrounds.lua"
     local backgroundConfig = {}
 
-    local configOk, configResult = pcall(function()
-        local source = game:HttpGet(backgroundConfigUrl)
-        local chunk, compileError = loadstring(source)
-        assert(type(chunk) == "function", compileError or "background config could not be compiled")
-        return chunk()
-    end)
+    if not isStudio then
+        local configOk, configResult = pcall(function()
+            local source = game:HttpGet(backgroundConfigUrl)
+            local chunk, compileError = loadstring(source)
+            assert(type(chunk) == "function", compileError or "background config could not be compiled")
+            return chunk()
+        end)
 
-    if configOk and type(configResult) == "table" then
-        backgroundConfig = configResult
-    elseif not configOk then
-        warn("[Nexora] background config load failed: " .. tostring(configResult))
+        if configOk and type(configResult) == "table" then
+            backgroundConfig = configResult
+        elseif not configOk then
+            warn("[Nexora] background config load failed: " .. tostring(configResult))
+        end
     end
 
     local placeId = game.PlaceId
     local gameId = game.GameId
     local gameBackgrounds = type(backgroundConfig.Games) == "table" and backgroundConfig.Games or {}
-    local backgroundUrl = gameBackgrounds[placeId]
-        or gameBackgrounds[gameId]
-        or backgroundConfig.Default
-        or d.BackgroundUrl
-        or "https://raw.githubusercontent.com/kielsvu/utilities/refs/heads/main/assets/Baseplate.png"
+    local backgroundUrl
+    if isStudio then
+        backgroundUrl = d.BackgroundUrl
+    else
+        backgroundUrl = gameBackgrounds[placeId]
+            or gameBackgrounds[gameId]
+            or backgroundConfig.Default
+            or d.BackgroundUrl
+            or "https://raw.githubusercontent.com/kielsvu/utilities/refs/heads/main/assets/Baseplate.png"
+    end
 
     local backgroundPath = "Nexora Hub/assets/GameBackground_" .. tostring(placeId) .. ".png"
     local canUseFiles = type(writefile) == "function"
@@ -3138,17 +4013,18 @@ function h:_buildHome(d)
                 end
             end
         end
-    else
+    elseif not isStudio then
         warn("[Nexora] game background cache needs writefile, isfile and getcustomasset")
     end
 
-    if not backgroundAsset and (type(backgroundUrl) ~= "string" or backgroundUrl == "") then
+    if not isStudio and not backgroundAsset and (type(backgroundUrl) ~= "string" or backgroundUrl == "") then
         warn("[Nexora] add a game image to Config/GameBackgrounds.lua or set Home.BackgroundUrl")
     end
 
     local h = c(e, {
         Size = UDim2.new(1, 0, 0, 112),
         BackgroundColor3 = a.Surface2,
+        BackgroundTransparency = uiTransparency,
         BorderSizePixel = 0,
         ClipsDescendants = true,
         LayoutOrder = 2,
@@ -3158,29 +4034,29 @@ function h:_buildHome(d)
     g(h, UDim.new(0, 12))
     i(h)
 
-    if backgroundAsset then
-        local backgroundImage = c("ImageLabel", {
-            Name = "GameBackground",
-            Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1,
-            Image = backgroundAsset,
-            ScaleType = Enum.ScaleType.Crop,
-            ImageTransparency = d.BackgroundTransparency or 0.08,
-            ZIndex = 1,
-            Parent = h
-        })
-        g(backgroundImage, UDim.new(0, 12))
-    end
+    local backgroundImage = c("ImageLabel", {
+        Name = "GameBackground",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Image = backgroundAsset or "",
+        ScaleType = Enum.ScaleType.Crop,
+        ImageTransparency = 0.08,
+        ZIndex = 1,
+        Parent = h
+    })
+    backgroundImage:SetAttribute("NexoraNoTheme", true)
+    g(backgroundImage, UDim.new(0, 12))
 
-    c(e, {
+    local backgroundShade = c(e, {
         Name = "BackgroundShade",
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.fromRGB(8, 11, 16),
-        BackgroundTransparency = backgroundAsset and 0.76 or 0.12,
+        BackgroundTransparency = backgroundAsset and 0.76 or (isStudio and 0.9 or 0.12),
         BorderSizePixel = 0,
         ZIndex = 3,
         Parent = h
     })
+    backgroundShade:SetAttribute("NexoraNoTheme", true)
 
     local z = c("ImageLabel", {
         Position = UDim2.fromOffset(18, 27),
@@ -3192,14 +4068,33 @@ function h:_buildHome(d)
         ZIndex = 4,
         Parent = h
     })
+    z:SetAttribute("NexoraNoTheme", true)
     g(z, UDim.new(1, 0))
     i(z)
-    task.spawn(function()
-        local b, a = pcall(function()
-            return I:GetUserThumbnailAsync(J.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+    local profileFallback = f{
+        Size = UDim2.fromScale(1, 1),
+        Text = string.upper(string.sub(localPlayer.Name, 1, 1)),
+        TextColor3 = a.Accent,
+        TextSize = 24,
+        FontFace = j.Bold,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 5,
+        Parent = z
+    }
+    if type(d.ProfileImage) == "string" and d.ProfileImage ~= "" then
+        z.Image = d.ProfileImage
+        profileFallback.Visible = false
+    else
+        task.spawn(function()
+            local success, image = pcall(function()
+                return playersService:GetUserThumbnailAsync(localPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+            end)
+            if success and image then
+                z.Image = image
+                profileFallback.Visible = false
+            end
         end)
-        if b and a then z.Image = a end
-    end)
+    end
 
     c(e, {
         Name = "OnlineIndicator",
@@ -3228,7 +4123,7 @@ function h:_buildHome(d)
         Parent = h
     }
 
-    local username = J.Name
+    local username = localPlayer.Name
 
     local usernameLabel = f{
         Position = UDim2.fromOffset(92, 50),
@@ -3256,12 +4151,16 @@ function h:_buildHome(d)
         Parent = h
     }
 
-    task.spawn(function()
-        local gameName = ay()
-        if gameNameLabel and gameNameLabel.Parent then
-            gameNameLabel.Text = gameName
-        end
-    end)
+    if isStudio then
+        gameNameLabel.Text = "Roblox Studio"
+    else
+        task.spawn(function()
+            local gameName = ay()
+            if gameNameLabel and gameNameLabel.Parent then
+                gameNameLabel.Text = gameName
+            end
+        end)
+    end
 
     local t = c(e, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = q})
     c(n, {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = t})
@@ -3301,7 +4200,7 @@ function h:_buildHome(d)
             Position = UDim2.fromOffset(12, 31),
             Size = UDim2.new(0, 58, 0, 24),
             Text = "…",
-            TextSize = 19,
+            TextSize = 18,
             FontFace = j.Bold,
             Parent = panel
         }
@@ -3313,85 +4212,76 @@ function h:_buildHome(d)
             ClipsDescendants = true,
             Parent = panel
         })
-
+        local sampleCount = 32
+        local spikeBars, samples = {}, {}
+        for index = 1, sampleCount do
+            local spikeBar = c("Frame", {
+                AnchorPoint = Vector2.new(.5, .5),
+                Position = UDim2.new((index - .5) / sampleCount, 0, .5, 0),
+                Size = UDim2.new(1 / sampleCount, -1, 0, 0),
+                BackgroundColor3 = a.Muted,
+                BackgroundTransparency = .24,
+                BorderSizePixel = 0,
+                Visible = false,
+                Parent = graph
+            })
+            g(spikeBar, UDim.new(1, 0))
+            spikeBars[index] = spikeBar
+        end
         c("Frame", {
-            AnchorPoint = Vector2.new(0, 1),
-            Position = UDim2.new(0, 0, 1, 0),
+            AnchorPoint = Vector2.new(0, .5),
+            Position = UDim2.new(0, 0, .5, 0),
             Size = UDim2.new(1, 0, 0, 1),
             BackgroundColor3 = a.Stroke,
             BorderSizePixel = 0,
+            ZIndex = 2,
             Parent = graph
         })
 
-        local barsHolder = c("Frame", {
-            Size = UDim2.new(1, 0, 1, -1),
-            BackgroundTransparency = 1,
-            Parent = graph
-        })
-
-        c("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            VerticalAlignment = Enum.VerticalAlignment.Bottom,
-            SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 1),
-            Parent = barsHolder
-        })
-
-        local bars, samples = {}, {}
-        local sampleCount = 32
-
-        for index = 1, sampleCount do
-            bars[index] = c("Frame", {
-                Size = UDim2.new(1 / sampleCount, -1, 0, 0),
-                BackgroundColor3 = a.Accent,
-                BackgroundTransparency = .25,
-                BorderSizePixel = 0,
-                LayoutOrder = index,
-                Parent = barsHolder
-            })
-        end
-
-        local graphObject = {}
-
-        function graphObject:Set(rawValue)
+        local metricObject = {}
+        function metricObject:Set(rawValue)
             local value = math.max(0, math.floor(tonumber(rawValue) or 0))
             valueLabel.Text = tostring(value) .. " " .. suffix
-
             table.insert(samples, value)
-            if #samples > sampleCount then
-                table.remove(samples, 1)
-            end
+            if #samples > sampleCount then table.remove(samples, 1) end
 
-            local scale = 1
-            for _, sample in ipairs(samples) do
-                scale = math.max(scale, sample)
-            end
+            local emptySamples = sampleCount - #samples
+            local graphHeight = graph.AbsoluteSize.Y
+            local maximumSpikeHeight = math.max(graphHeight / 2 - 3, 0)
+            for index, spikeBar in ipairs(spikeBars) do
+                local sample = samples[index - emptySamples]
+                if sample ~= nil and maximumSpikeHeight > 0 then
+                    local performanceScore
+                    if label == "FPS" then
+                        performanceScore = math.clamp((sample - 60) / 60, -1, 1)
+                    else
+                        performanceScore = math.clamp((50 - sample) / 50, -1, 1)
+                    end
 
-            local emptyBars = sampleCount - #samples
-            for index, bar in ipairs(bars) do
-                local sample = samples[index - emptyBars]
-                if sample ~= nil then
-                    local height = math.max(sample / scale, .08)
-                    b(bar, {
-                        Size = UDim2.new(1 / sampleCount, -1, height, 0),
-                        BackgroundColor3 = a.Accent,
-                        BackgroundTransparency = index == sampleCount and 0 or .28
-                    }, .2, Enum.EasingStyle.Quint)
+                    local spikeHeight = math.abs(performanceScore) * maximumSpikeHeight
+                    spikeBar.Visible = spikeHeight > 0
+                    if spikeBar.Visible then
+                        local verticalPosition = .5
+                            + (performanceScore > 0 and -1 or 1) * spikeHeight / (graphHeight * 2)
+                        b(spikeBar, {
+                            Position = UDim2.new((index - .5) / sampleCount, 0, verticalPosition, 0),
+                            Size = UDim2.new(1 / sampleCount, -1, 0, spikeHeight),
+                            BackgroundColor3 = performanceScore >= 0 and a.Success or a.Error,
+                            BackgroundTransparency = index == sampleCount and .05 or .24
+                        }, .16, Enum.EasingStyle.Quint)
+                    end
                 else
-                    b(bar, {
-                        Size = UDim2.new(1 / sampleCount, -1, 0, 0),
-                        BackgroundTransparency = 1
-                    }, .12)
+                    spikeBar.Visible = false
                 end
             end
         end
-
-        return graphObject
+        return metricObject
     end
 
     local performanceCard = c("Frame", {
         Size = UDim2.new(1, 0, 1, 0),
         BackgroundColor3 = a.Surface2,
+        BackgroundTransparency = uiTransparency,
         BorderSizePixel = 0,
         Parent = performanceRow
     })
@@ -3452,11 +4342,11 @@ function h:_buildHome(d)
             if F then F:Set(v) end
             v = 0
             if G then
-                local a, b = pcall(function() return math.floor(J:GetNetworkPing() * 1e3) end)
+                local a, b = pcall(function() return math.floor(localPlayer:GetNetworkPing() * 1e3) end)
                 G:Set(a and b or 0)
             end
             if K then K.Text = os.date(d.TimeFormat or "%H:%M") end
-            if L then L.Text = #I:GetPlayers() .. " / " .. I.MaxPlayers end
+            if L then L.Text = #playersService:GetPlayers() .. " / " .. playersService.MaxPlayers end
             if M then
                 local a = math.floor(os.clock() - O)
                 M.Text = string.format("%d:%02d", math.floor(a / 60), a % 60)
@@ -3470,7 +4360,7 @@ function h:_buildHome(d)
             local d = c(e, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 3, Parent = q})
             c(n, {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = d})
             if type(b.Content) == "string" then
-                local h = c(e, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = a.Surface2, BorderSizePixel = 0, LayoutOrder = 1, Parent = d})
+                local h = c(e, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = a.Surface2, BackgroundTransparency = uiTransparency, BorderSizePixel = 0, LayoutOrder = 1, Parent = d})
                 h:SetAttribute(p, true)
                 g(h)
                 i(h)
@@ -3479,7 +4369,7 @@ function h:_buildHome(d)
             end
             if type(b.Entries) == "table" then
                 for m, b in ipairs(b.Entries) do
-                    local h = c(e, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = a.Surface2, BorderSizePixel = 0, LayoutOrder = m, Parent = d})
+                    local h = c(e, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = a.Surface2, BackgroundTransparency = uiTransparency, BorderSizePixel = 0, LayoutOrder = m, Parent = d})
                     h:SetAttribute(p, true)
                     g(h)
                     i(h)
@@ -3586,7 +4476,14 @@ end
 function h:Tab(e, v)
     e = n(e, {Title = "Name", Description = "Desc"})
     if v ~= nil and e.Icon == nil then e.Icon = v end
-    local d = setmetatable({Name = e.Name or "Tab", Window = self, _order = 0}, k)
+    local d = setmetatable({
+        Name = e.Name or "Tab",
+        Description = e.Desc,
+        Window = self,
+        _order = 0,
+        _isSettings = e._BuiltInSettings == true,
+        _searchVisible = true,
+    }, k)
     local h = c("TextButton", {
         Size = UDim2.new(1, 0, 0, 38),
         BackgroundColor3 = a.Surface2,
@@ -3667,11 +4564,30 @@ function h:Tab(e, v)
     d._stroke = r
     if not self._introDone then h.Visible = false end
     table.insert(self.Tabs, d)
-    if #self.Tabs == 1 then
+    if self.SettingsTab and not d._isSettings then
+        local settingsIndex
+        for index, tab in ipairs(self.Tabs) do
+            if tab == self.SettingsTab then
+                settingsIndex = index
+                break
+            end
+        end
+        if settingsIndex and settingsIndex < #self.Tabs then
+            table.remove(self.Tabs, settingsIndex)
+            table.insert(self.Tabs, self.SettingsTab)
+        end
+        for index, tab in ipairs(self.Tabs) do
+            tab._button.LayoutOrder = index
+        end
+    end
+    if not self.CurrentTab and (not d._isSettings or #self.Tabs == 1) then
         task.defer(function()
-            if not self.CurrentTab then self:SelectTab(d) end
+            if not self.CurrentTab and (not d._isSettings or #self.Tabs == 1) then
+                self:SelectTab(d)
+            end
         end)
     end
+    self:_applySearch(self._searchQuery)
     return d
 end
 
@@ -3680,8 +4596,15 @@ h.CreateTab = h.Tab
 function h:Dialog(h)
     local s, t = "TextButton", "TextTransparency"
     h = n(h, {Text = "Content", Message = "Content"})
-    if self._dialog then self._dialog.Close() end
+    if self._dialog then
+        local previousDialog = self._dialog
+        previousDialog.Close()
+        if self._quickSettingsDialog == previousDialog then
+            self._quickSettingsDialog = nil
+        end
+    end
     local d = 18
+    local dialogWidth = math.max(300, tonumber(h.Width) or 300)
     local q = c(s, {
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.new(0, 0, 0),
@@ -3694,7 +4617,7 @@ function h:Dialog(h)
     local e = c(s, {
         AnchorPoint = Vector2.new(.5, .5),
         Position = UDim2.new(.5, 0, .5, 10),
-        Size = UDim2.fromOffset(300, 120),
+        Size = UDim2.fromOffset(dialogWidth, 120),
         BackgroundColor3 = a.Background,
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
@@ -3717,24 +4640,51 @@ function h:Dialog(h)
     end
     local y = f{Position = UDim2.fromOffset(d + u, d), Size = UDim2.new(1, -(d * 2 + u), 0, 18), Text = h.Title or "Are you sure?", TextSize = 15, TextTransparency = 1, ZIndex = 42, Parent = e}
     table.insert(m, {y, t, 0})
-    local p = 0
+    local textHeight, customHeight = 0, math.max(0, tonumber(h.ContentHeight) or 0)
+    local contentFrame, buttonRow
+    local function updateDialogLayout()
+        local contentHeight = textHeight
+        if contentFrame then
+            contentFrame.Position = UDim2.fromOffset(d, d + 24 + textHeight + 8)
+            contentFrame.Size = UDim2.new(1, -d * 2, 0, customHeight)
+            contentHeight += customHeight + 8
+        end
+        if buttonRow then
+            buttonRow.Position = UDim2.fromOffset(d, d + 24 + contentHeight + 12)
+        end
+        e.Size = UDim2.fromOffset(dialogWidth, d + 24 + contentHeight + 12 + 34 + d)
+    end
     if h.Content then
-        local b = f{Position = UDim2.fromOffset(d, d + 24), Size = UDim2.new(1, -d * 2, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = h.Content, TextSize = 13, FontFace = j.Regular, TextColor3 = a.Muted, TextWrapped = true, TextTransparency = 1, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 42, Parent = e}
-        table.insert(m, {b, t, 0})
-        p = math.max(b.TextBounds.Y, 16) + 6
-        b:GetPropertyChangedSignal"TextBounds":Connect(function()
-            local a = math.max(b.TextBounds.Y, 16) + 6
-            if a ~= p then
-                p = a
-                e.Size = UDim2.fromOffset(300, d + 24 + p + 12 + 34 + d)
-                local b = e:FindFirstChild"ButtonRow"
-                if b then b.Position = UDim2.fromOffset(d, d + 24 + p + 12) end
+        local contentLabel = f{Position = UDim2.fromOffset(d, d + 24), Size = UDim2.new(1, -d * 2, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = h.Content, TextSize = 13, FontFace = j.Regular, TextColor3 = a.Muted, TextWrapped = true, TextTransparency = 1, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 42, Parent = e}
+        table.insert(m, {contentLabel, t, 0})
+        textHeight = math.max(contentLabel.TextBounds.Y, 16) + 6
+        contentLabel:GetPropertyChangedSignal"TextBounds":Connect(function()
+            local nextHeight = math.max(contentLabel.TextBounds.Y, 16) + 6
+            if nextHeight ~= textHeight then
+                textHeight = nextHeight
+                updateDialogLayout()
             end
         end)
     end
-    local x = c("Frame", {Name = "ButtonRow", Position = UDim2.fromOffset(d, d + 24 + p + 12), Size = UDim2.new(1, -d * 2, 0, 34), BackgroundTransparency = 1, ZIndex = 42, Parent = e})
-    c("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = x})
-    e.Size = UDim2.fromOffset(300, d + 24 + p + 12 + 34 + d)
+    if type(h.ContentBuilder) == "function" then
+        contentFrame = c("ScrollingFrame", {
+            Name = "DialogContent",
+            Position = UDim2.fromOffset(d, d + 24 + textHeight + 8),
+            Size = UDim2.new(1, -d * 2, 0, customHeight),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            CanvasSize = UDim2.new(),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ScrollBarThickness = 2,
+            ScrollBarImageColor3 = a.Accent,
+            ZIndex = 42,
+            Parent = e
+        })
+        h.ContentBuilder(contentFrame)
+    end
+    buttonRow = c("Frame", {Name = "ButtonRow", Position = UDim2.fromOffset(d, d + 24 + textHeight + (contentFrame and customHeight + 8 or 0) + 12), Size = UDim2.new(1, -d * 2, 0, 34), BackgroundTransparency = 1, ZIndex = 42, Parent = e})
+    c("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = buttonRow})
+    updateDialogLayout()
     local k, r = {}, false
     function k.Close()
         if r then return end
@@ -3747,6 +4697,7 @@ function h:Dialog(h)
         for c, a in ipairs(m) do b(a[1], {[a[2]] = 1}, .12) end
         task.delay(.2, function() q:Destroy() end)
     end
+    k._titleLabel = y
     for q, j in ipairs(h.Buttons or {}) do
         local e = j.Variant == "Primary"
         local d = c(s, {
@@ -3760,7 +4711,7 @@ function h:Dialog(h)
             ClipsDescendants = true,
             LayoutOrder = q,
             ZIndex = 43,
-            Parent = x
+            Parent = buttonRow
         })
         g(d, UDim.new(0, 7))
         local h = i(d, e and a.Accent or a.Stroke, 1)
@@ -3859,6 +4810,183 @@ function h:_placeIndicator(d)
     b(a, {Position = UDim2.fromOffset(6, c), Size = UDim2.fromOffset(3, 18)}, .35, Enum.EasingStyle.Back)
 end
 
+local function hasNoTranslateAncestor(instance, root)
+    while instance and instance ~= root do
+        if instance:GetAttribute("NexoraNoTranslate") then return true end
+        instance = instance.Parent
+    end
+    return false
+end
+
+local function getLanguageFallback(window, language, source)
+    local configured = window._offlineTranslations
+    if type(configured) == "table" then
+        local languageMap = configured[language]
+        if type(languageMap) == "table" and type(languageMap[source]) == "string" then
+            return languageMap[source]
+        elseif type(configured[source]) == "string" then
+            return configured[source]
+        end
+    end
+    local languageMap = getOfflineTranslationMap(configured, language)
+    return languageMap and languageMap[source]
+end
+
+function h:_collectLanguageStrings()
+    local strings, seen = {}, {}
+    for _, instance in ipairs(self.Gui:GetDescendants()) do
+        local isTextObject = instance:IsA("TextLabel")
+            or instance:IsA("TextButton")
+            or instance:IsA("TextBox")
+        if isTextObject and not hasNoTranslateAncestor(instance, self.Gui) then
+            local properties = instance:IsA("TextBox") and {"Text", "PlaceholderText"} or {"Text"}
+            for _, property in ipairs(properties) do
+                local record = self._translationRecords[instance]
+                local propertyRecord = record and record[property]
+                local currentText = instance[property]
+                local sourceText = propertyRecord and currentText == propertyRecord.Translated
+                    and propertyRecord.Source or currentText
+                if sourceText ~= "" and not seen[sourceText] then
+                    seen[sourceText] = true
+                    table.insert(strings, sourceText)
+                end
+            end
+        end
+    end
+    return strings
+end
+
+function h:_watchLanguageText(instance, record, properties)
+    if record._watching then return end
+    record._watching = true
+    for _, property in ipairs(properties) do
+        table.insert(self._connections, instance:GetPropertyChangedSignal(property):Connect(function()
+            local propertyRecord = record[property]
+            if propertyRecord and instance[property] == propertyRecord.Translated then return end
+            if self.Language == self._sourceLanguage or self._translationRefreshQueued then return end
+            self._translationRefreshQueued = true
+            task.defer(function()
+                self._translationRefreshQueued = false
+                if not self._destroyed and self.Gui.Parent then
+                    self:_refreshLanguageTranslations()
+                end
+            end)
+        end))
+    end
+end
+
+function h:_applyLanguageTranslations(language)
+    local cache = self._translationCache[language] or {}
+    local isSourceLanguage = language == self._sourceLanguage
+    for _, instance in ipairs(self.Gui:GetDescendants()) do
+        local isTextObject = instance:IsA("TextLabel")
+            or instance:IsA("TextButton")
+            or instance:IsA("TextBox")
+        if isTextObject and not hasNoTranslateAncestor(instance, self.Gui) then
+            local record = self._translationRecords[instance]
+            if not record then
+                record = {}
+                self._translationRecords[instance] = record
+            end
+            local properties = instance:IsA("TextBox") and {"Text", "PlaceholderText"} or {"Text"}
+            self:_watchLanguageText(instance, record, properties)
+            for _, property in ipairs(properties) do
+                local currentText = instance[property]
+                local propertyRecord = record[property]
+                local sourceText = propertyRecord and currentText == propertyRecord.Translated
+                    and propertyRecord.Source or currentText
+                local translatedText = isSourceLanguage and sourceText
+                    or cache[sourceText]
+                    or getLanguageFallback(self, language, sourceText)
+                    or sourceText
+                record[property] = {Source = sourceText, Translated = translatedText}
+                if translatedText ~= currentText then
+                    instance[property] = translatedText
+                end
+            end
+        end
+    end
+end
+
+function h:_refreshLanguageTranslations()
+    local language = self.Language
+    self:_applyLanguageTranslations(language)
+    if language == self._sourceLanguage or type(self._translationProvider) ~= "function" then
+        return
+    end
+
+    local cache = self._translationCache[language]
+    if not cache then
+        cache = {}
+        self._translationCache[language] = cache
+    end
+    local inFlight = self._translationInFlight[language]
+    if not inFlight then
+        inFlight = {}
+        self._translationInFlight[language] = inFlight
+    end
+    local missing = {}
+    for _, sourceText in ipairs(self:_collectLanguageStrings()) do
+        if cache[sourceText] == nil and not inFlight[sourceText] then
+            table.insert(missing, sourceText)
+            inFlight[sourceText] = true
+        end
+    end
+    if #missing == 0 then return end
+
+    task.spawn(function()
+        local success, translations = pcall(self._translationProvider, missing, language, self)
+        for _, sourceText in ipairs(missing) do
+            inFlight[sourceText] = nil
+        end
+        if self._destroyed then
+            return
+        end
+        if not success or type(translations) ~= "table" then
+            warn("[Nexora] translation API failed for " .. language .. "; using offline translations: " .. tostring(translations))
+            return
+        end
+
+        local translatedCount = 0
+        for index, sourceText in ipairs(missing) do
+            local translatedText = translations[sourceText]
+            if translatedText == nil then translatedText = translations[index] end
+            if type(translatedText) == "string" then
+                cache[sourceText] = translatedText
+                translatedCount += 1
+            end
+        end
+        if translatedCount == 0 and #missing > 0 then
+            warn("[Nexora] translation API returned no usable translations for " .. language .. "; using offline translations")
+            return
+        end
+        if self.Language == language then
+            self:_applyLanguageTranslations(language)
+        end
+    end)
+end
+
+function h:SetLanguage(language, refreshOnly)
+    if not refreshOnly then
+        if type(language) ~= "string" or not table.find(self.LanguageOptions, language) then
+            warn("[Nexora] unsupported language: " .. tostring(language))
+            return false
+        end
+        self.Language = language
+        l(self._languageChangedCallback, language, self)
+    end
+
+    self:_refreshLanguageTranslations()
+    local fallback = getOfflineTranslationMap(self._offlineTranslations, self.Language)
+    if self._quickSettingsThemeControl then
+        self._quickSettingsThemeControl:SetTitle(fallback.Theme or "Theme")
+    end
+    if self._quickSettingsLanguageControl then
+        self._quickSettingsLanguageControl:SetTitle(fallback.Language or "Language")
+    end
+    return true
+end
+
 function h:SelectTab(c)
     if type(c) == "string" then
         for b, a in ipairs(self.Tabs) do
@@ -3868,7 +4996,12 @@ function h:SelectTab(c)
             end
         end
     end
-    if type(c) ~= "table" or self.CurrentTab == c then return end
+    if type(c) ~= "table" then return end
+    if self._quickSettingsDialog then
+        self._quickSettingsDialog.Close()
+        self._quickSettingsDialog = nil
+    end
+    if self.CurrentTab == c then return end
     local d = self.CurrentTab
     self.CurrentTab = c
     self:_settleTransition()
@@ -3943,6 +5076,10 @@ function h:Toggle(a)
         b(self.BodyStroke, {Transparency = 0}, .25)
         b(self.Shadow, {ImageTransparency = .6}, .3)
     else
+        if self._quickSettingsDialog then
+            self._quickSettingsDialog.Close()
+            self._quickSettingsDialog = nil
+        end
         b(self.Scale, {Scale = (self._fitScale or 1) * .94}, .2, Enum.EasingStyle.Quint)
         b(self.Body, {GroupTransparency = 1}, .16)
         b(self.BodyStroke, {Transparency = 1}, .12)
