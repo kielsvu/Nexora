@@ -1,5 +1,8 @@
 local AccentKey = "Accent"
 
+local HomeScriptUsers = {}
+local Discord = ""
+
 local TweenService = game:GetService"TweenService"
 local UserInputService = game:GetService"UserInputService"
 local GuiService = game:GetService"GuiService"
@@ -3173,6 +3176,14 @@ function WindowMethods:_buildHome(value128)
         warn("[Nexora] add a game image to Config/GameBackgrounds.lua or set Home.BackgroundUrl")
     end
 
+    local backgroundTransparency = tonumber(value128.BackgroundTransparency)
+    if backgroundTransparency == nil then backgroundTransparency = 0.08 end
+    backgroundTransparency = math.clamp(backgroundTransparency, 0, 1)
+
+    local overlayTransparency = tonumber(value128.OverlayTransparency)
+    if overlayTransparency == nil then overlayTransparency = 0.76 end
+    overlayTransparency = math.clamp(overlayTransparency, 0, 1)
+
     local handle12 = createInstance2(state29, {
         Size = UDim2.new(1, 0, 0, 112),
         BackgroundColor3 = theme2.Surface2,
@@ -3192,7 +3203,7 @@ function WindowMethods:_buildHome(value128)
             BackgroundTransparency = 1,
             Image = backgroundAsset,
             ScaleType = Enum.ScaleType.Crop,
-            ImageTransparency = value128.BackgroundTransparency or 0.08,
+            ImageTransparency = backgroundTransparency,
             ZIndex = 1,
             Parent = handle12
         })
@@ -3203,7 +3214,7 @@ function WindowMethods:_buildHome(value128)
         Name = "BackgroundShade",
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.fromRGB(8, 11, 16),
-        BackgroundTransparency = backgroundAsset and 0.76 or 0,
+        BackgroundTransparency = backgroundAsset and overlayTransparency or 0,
         BorderSizePixel = 0,
         ZIndex = 2,
         Parent = handle12
@@ -3300,9 +3311,11 @@ function WindowMethods:_buildHome(value128)
     })
     local count3 = createInstance2(state29, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = text5})
     createInstance2("UIGridLayout", {CellSize = UDim2.new(.5, -4, 0, 62), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = count3})
-    local name13 = value128.Stats or {"FPS", "Ping", window7, "Game", "Region", "Time"}
-    local items24 = {}
-    for index62, item78 in ipairs(name13) do items24[item78] = true end
+    local name13 = type(value128.Stats) == "table" and value128.Stats or {}
+    local items24 = {FPS = true, Ping = true}
+    for index62, item78 in ipairs(name13) do
+        if type(item78) == "string" then items24[item78] = true end
+    end
     local enabled4 = 0
 
     local function createPerformancePanel(parent, label, iconName, suffix, order)
@@ -3491,6 +3504,163 @@ function WindowMethods:_buildHome(value128)
             task.wait(1)
         end
     end)
+
+    local function createHomePanel(title, content, layoutOrder)
+        local panel = createInstance2(state29, {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundColor3 = theme2.Surface2,
+            BorderSizePixel = 0,
+            LayoutOrder = layoutOrder,
+            Parent = text5
+        })
+        panel:SetAttribute(position11, true)
+        addCorner(panel)
+        addStroke(panel)
+        addPadding(panel, 14, 14, 12, 12)
+        createInstance2(name12, {
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 6),
+            Parent = panel
+        })
+        createLabel{
+            Size = UDim2.new(1, 0, 0, 18),
+            Text = title,
+            TextSize = 14,
+            LayoutOrder = 1,
+            Parent = panel
+        }
+        local contentLabel = createLabel{
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Text = content or "",
+            TextSize = 13,
+            FontFace = fonts.Regular,
+            TextColor3 = theme2.Muted,
+            TextWrapped = true,
+            TextTruncate = Enum.TextTruncate.None,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            LayoutOrder = 2,
+            Parent = panel
+        }
+        return panel, contentLabel
+    end
+
+    local scriptUserNames = {}
+    for index, user in ipairs(HomeScriptUsers) do
+        local username = type(user) == "table" and (user.Username or user.Name) or user
+        if type(username) == "string" and username ~= "" then
+            table.insert(scriptUserNames, username)
+        end
+    end
+
+    local scriptUsersPanel = createHomePanel(
+        "Script Users",
+        tostring(#scriptUserNames) .. (#scriptUserNames == 1 and " user listed" or " users listed"),
+        4
+    )
+    local usersButton = createInstance2("TextButton", {
+        Size = UDim2.new(1, 0, 0, 32),
+        BackgroundColor3 = theme2.Surface3,
+        BorderSizePixel = 0,
+        Text = "Show Users",
+        TextColor3 = theme2.Text,
+        TextSize = 13,
+        FontFace = fonts.Medium,
+        AutoButtonColor = false,
+        LayoutOrder = 3,
+        Parent = scriptUsersPanel
+    })
+    usersButton:SetAttribute(position11, true)
+    addCorner(usersButton, UDim.new(0, 6))
+    local usersButtonStroke = addStroke(usersButton, theme2.Stroke)
+    connectHoverStroke(usersButton, usersButtonStroke)
+
+    local usersList = createInstance2(state29, {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = theme2.Surface,
+        BorderSizePixel = 0,
+        Visible = false,
+        LayoutOrder = 4,
+        Parent = scriptUsersPanel
+    })
+    addCorner(usersList, UDim.new(0, 6))
+    addPadding(usersList, 10, 10, 8, 8)
+    local usersListLabel = createLabel{
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        Text = #scriptUserNames > 0 and table.concat(scriptUserNames, "\n") or "No users have been added yet.",
+        TextSize = 13,
+        FontFace = fonts.Regular,
+        TextColor3 = theme2.Muted,
+        TextWrapped = true,
+        TextTruncate = Enum.TextTruncate.None,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        Parent = usersList
+    }
+    usersButton.MouseButton1Click:Connect(function()
+        usersList.Visible = not usersList.Visible
+        usersButton.Text = usersList.Visible and "Hide Users" or "Show Users"
+    end)
+
+    createHomePanel(
+        "About",
+        "Thank you for choosing Nexora. We appreciate your support and hope you enjoy using the hub. Built with care by ykiel & day.\n\n"
+            .. "We put time and effort into making scripts for the community and we hope you enjoy using them. If you want to support our project, consider joining our server. It helps us keep going and gives us more motivation to make new scripts and improve the ones we already have.\n\n"
+            .. "We really appreciate everyone who supports us. Thank you for being part of Nexora!\n\n"
+            .. "- Nexora Team",
+        5
+    )
+
+    createLabel{
+        Size = UDim2.new(1, 0, 0, 22),
+        Text = "Community",
+        TextSize = 14,
+        FontFace = fonts.Bold,
+        TextColor3 = theme2.Text,
+        LayoutOrder = 6,
+        Parent = text5
+    }
+
+    local discordButton = createInstance2("TextButton", {
+        Size = UDim2.new(1, 0, 0, 38),
+        BackgroundColor3 = theme2.Accent,
+        BorderSizePixel = 0,
+        Text = "Join Discord",
+        TextColor3 = theme2.AccentDark,
+        TextSize = 13,
+        FontFace = fonts.Medium,
+        AutoButtonColor = false,
+        LayoutOrder = 7,
+        Parent = text5
+    })
+    discordButton:SetAttribute(position11, true)
+    addCorner(discordButton)
+    local discordButtonStroke = addStroke(discordButton, theme2.Accent)
+    connectHoverStroke(discordButton, discordButtonStroke)
+    discordButton.MouseButton1Click:Connect(function()
+        local invite = "discord.gg/" .. Discord
+        local opened = pcall(function()
+            GuiService:OpenBrowserWindow("https://" .. invite)
+        end)
+
+        local copied = false
+        if type(setclipboard) == "function" then
+            copied = pcall(setclipboard, invite)
+        elseif type(toclipboard) == "function" then
+            copied = pcall(toclipboard, invite)
+        end
+
+        self:Notify{
+            Title = "Discord",
+            Content = opened and copied and "invite opened + copied"
+                or (copied and "invite copied" or (opened and "invite opened" or "could not open or copy invite")),
+            Type = (opened or copied) and "Success" or "Error",
+            Duration = 3
+        }
+    end)
+
     table.insert(items23, {Title = value128.SectionName or "Details", Icon = value128.TabIcon or "layout-grid", Frame = text5})
     if state30 then
         for index64, item79 in ipairs(xPosition6) do
