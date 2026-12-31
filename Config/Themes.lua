@@ -40,19 +40,19 @@ return {
         Muted = Color3.fromRGB(121, 136, 119),
         Glow = Color3.fromRGB(214, 230, 212),
     },
-
-    Ember = {
-        Background = Color3.fromRGB(20, 16, 13),
-        Surface = Color3.fromRGB(25, 20, 16),
-        Surface2 = Color3.fromRGB(30, 24, 19),
-        Surface3 = Color3.fromRGB(46, 37, 30),
-        Stroke = Color3.fromRGB(42, 34, 27),
-        StrokeHover = Color3.fromRGB(96, 76, 58),
-        Accent = Color3.fromRGB(255, 190, 140),
-        AccentDark = Color3.fromRGB(28, 18, 10),
-        Text = Color3.fromRGB(240, 232, 226),
-        Muted = Color3.fromRGB(146, 129, 113),
-        Glow = Color3.fromRGB(240, 222, 208),
+    
+    Burgundy = {
+        Background = Color3.fromRGB(27, 16, 21),
+        Surface = Color3.fromRGB(34, 20, 26),
+        Surface2 = Color3.fromRGB(42, 24, 32),
+        Surface3 = Color3.fromRGB(60, 35, 45),
+        Stroke = Color3.fromRGB(52, 30, 39),
+        StrokeHover = Color3.fromRGB(110, 62, 77),
+        Accent = Color3.fromRGB(217, 138, 157),
+        AccentDark = Color3.fromRGB(32, 14, 20),
+        Text = Color3.fromRGB(240, 226, 231),
+        Muted = Color3.fromRGB(151, 119, 130),
+        Glow = Color3.fromRGB(235, 200, 210),
     },
 
     Rose = {
