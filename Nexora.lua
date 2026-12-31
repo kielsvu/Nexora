@@ -7,7 +7,6 @@ local runService = game:GetService"RunService"
 local httpService = game:GetService"HttpService"
 local playersService = game:GetService"Players"
 local localPlayer = playersService.LocalPlayer
-local isStudio = false -- Executor build
 local uiTransparency = 0.2
 
 local e = {}
@@ -141,7 +140,7 @@ local function pickTheme(themes, preferred)
 end
 
 local loadedThemes, preferredTheme = {}, nil
-if not isStudio then loadedThemes, preferredTheme = loadThemes() end
+loadedThemes, preferredTheme = loadThemes()
 local activeTheme = pickTheme(loadedThemes, preferredTheme)
 
 e.Themes = loadedThemes
@@ -150,9 +149,7 @@ e.ThemeName = activeTheme
 if activeTheme then
 	e.Theme = table.clone(e.Themes[activeTheme])
 else
-	if not isStudio then
-		warn("[Nexora] NO THEMES LOADED. Using a plain black and white display until Config/Themes.lua is fixed")
-	end
+	warn("[Nexora] NO THEMES LOADED. Using a plain black and white display until Config/Themes.lua is fixed")
 	-- Not a theme. Only keeps the interface readable so scripts do not crash.
 	local black, gray, white = Color3.new(0, 0, 0), Color3.new(.5, .5, .5), Color3.new(1, 1, 1)
 	e.Theme = {
@@ -172,10 +169,6 @@ e.Assets = {
 local E
 local function P()
 	if E ~= nil then return E end
-	if isStudio then
-		E = false
-		return E
-	end
 	local b, a = pcall(function()
 		local a = game:HttpGet"https://raw.githubusercontent.com/Footagesus/Icons/refs/heads/main/lucide/dist/Icons.lua"
 		return loadstring(a)()
@@ -278,11 +271,6 @@ local function ar(a)
 	return nil
 end
 
-local studioIconGlyphs = {
-	["chevron-right"] = "›",
-	check = "✓",
-	["layout-grid"] = "▦",
-}
 
 local defaultFontFamily = "rbxasset://fonts/families/BuilderSans.json"
 
@@ -404,26 +392,6 @@ end
 local function u(imageLabel, iconName)
 	local iconImage, rectOffset, rectSize = ar(iconName)
 	if not iconImage then
-		if isStudio and type(iconName) == "string" then
-			local glyph = studioIconGlyphs[iconName:gsub("^lucide:", "")]
-			if glyph then
-				local fallback = Instance.new("TextLabel")
-				fallback.Name = "NexoraStudioGlyph"
-				fallback.Size = UDim2.fromScale(1, 1)
-				fallback.BackgroundTransparency = 1
-				fallback.Text = glyph
-				fallback.TextColor3 = imageLabel.ImageColor3
-				fallback.TextSize = 16
-				fallback.Font = Enum.Font.Gotham
-				fallback.TextXAlignment = Enum.TextXAlignment.Center
-				fallback.TextYAlignment = Enum.TextYAlignment.Center
-				fallback.ZIndex = imageLabel.ZIndex + 1
-				fallback.Parent = imageLabel
-				imageLabel:GetPropertyChangedSignal("ImageTransparency"):Connect(function()
-					fallback.TextTransparency = imageLabel.ImageTransparency
-				end)
-			end
-		end
 		return
 	end
 	imageLabel.Image = iconImage
@@ -432,7 +400,6 @@ local function u(imageLabel, iconName)
 end
 
 local function as()
-	if isStudio then return localPlayer:WaitForChild"PlayerGui" end
 	local b
 	pcall(function()
 		if typeof(gethui) == "function" then b = gethui() end
@@ -2550,7 +2517,7 @@ function e.Window(ac, k)
 	table.insert(e.Windows, d)
 	if k.Home then d:_buildHome(type(k.Home) == B and k.Home or {}) end
 	if k.Settings ~= false then d:_buildSettings() end
-	if next(e.Themes) == nil and not isStudio then
+	if next(e.Themes) == nil then
 		task.defer(function()
 			d:Notify{Title = "Themes unavailable", Content = "Config/Themes.lua could not be used. Check the console for details.", Type = "Warning", Duration = 8}
 		end)
@@ -3727,34 +3694,28 @@ function h:_buildHome(d)
 	local backgroundConfigUrl = "https://raw.githubusercontent.com/kielsvu/Nexora/refs/heads/main/Config/GameBackgrounds.lua"
 	local backgroundConfig = {}
 
-	if not isStudio then
-		local configOk, configResult = pcall(function()
-			local source = game:HttpGet(backgroundConfigUrl)
-			local chunk, compileError = loadstring(source)
-			assert(type(chunk) == "function", compileError or "background config could not be compiled")
-			return chunk()
-		end)
+	local configOk, configResult = pcall(function()
+		local source = game:HttpGet(backgroundConfigUrl)
+		local chunk, compileError = loadstring(source)
+		assert(type(chunk) == "function", compileError or "background config could not be compiled")
+		return chunk()
+	end)
 
-		if configOk and type(configResult) == "table" then
-			backgroundConfig = configResult
-		elseif not configOk then
-			warn("[Nexora] background config load failed: " .. tostring(configResult))
-		end
+	if configOk and type(configResult) == "table" then
+		backgroundConfig = configResult
+	elseif not configOk then
+		warn("[Nexora] background config load failed: " .. tostring(configResult))
 	end
 
 	local placeId = game.PlaceId
 	local gameId = game.GameId
 	local gameBackgrounds = type(backgroundConfig.Games) == "table" and backgroundConfig.Games or {}
 	local backgroundUrl
-	if isStudio then
-		backgroundUrl = d.BackgroundUrl
-	else
-		backgroundUrl = gameBackgrounds[placeId]
-			or gameBackgrounds[gameId]
-			or backgroundConfig.Default
-			or d.BackgroundUrl
-			or "https://raw.githubusercontent.com/kielsvu/utilities/refs/heads/main/assets/Baseplate.png"
-	end
+	backgroundUrl = gameBackgrounds[placeId]
+		or gameBackgrounds[gameId]
+		or backgroundConfig.Default
+		or d.BackgroundUrl
+		or "https://raw.githubusercontent.com/kielsvu/utilities/refs/heads/main/assets/Baseplate.png"
 
 	if type(backgroundUrl) == "string"
 		and (backgroundUrl:match("^rbxassetid://") or backgroundUrl:match("^rbxasset://")) then
@@ -3805,11 +3766,11 @@ function h:_buildHome(d)
 				end
 			end
 		end
-	elseif not isStudio and not backgroundAsset then
+	elseif not backgroundAsset then
 		warn("[Nexora] game background cache needs writefile, isfile and getcustomasset")
 	end
 
-	if not isStudio and not backgroundAsset and (type(backgroundUrl) ~= "string" or backgroundUrl == "") then
+	if not backgroundAsset and (type(backgroundUrl) ~= "string" or backgroundUrl == "") then
 		warn("[Nexora] add a game image to Config/GameBackgrounds.lua or set Home.BackgroundUrl")
 	end
 
@@ -3843,7 +3804,7 @@ function h:_buildHome(d)
 		Name = "BackgroundShade",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.fromRGB(8, 11, 16),
-		BackgroundTransparency = backgroundAsset and 0.76 or (isStudio and 0.9 or 0.12),
+		BackgroundTransparency = backgroundAsset and 0.76 or 0.12,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = h
@@ -3968,16 +3929,12 @@ function h:_buildHome(d)
 		Parent = h
 	}
 
-	if isStudio then
-		gameNameLabel.Text = "Roblox Studio"
-	else
-		task.spawn(function()
-			local gameName = ay()
-			if gameNameLabel and gameNameLabel.Parent then
-				gameNameLabel.Text = gameName
-			end
-		end)
-	end
+	task.spawn(function()
+		local gameName = ay()
+		if gameNameLabel and gameNameLabel.Parent then
+			gameNameLabel.Text = gameName
+		end
+	end)
 
 	local t = c(e, {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = q})
 	c(n, {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = t})
