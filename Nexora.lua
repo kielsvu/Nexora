@@ -73,7 +73,7 @@ local themeKeys = {
 
 local function rgb(red, green, blue) return Color3.fromRGB(red, green, blue) end
 
-local ThemesUrl = "https://raw.githubusercontent.com/kielsvu/utilities/refs/heads/main/Config/Themes.lua"
+local ThemesUrl = "https://raw.githubusercontent.com/kielsvu/Nexora/refs/heads/main/Config/Themes.lua"
 
 local function loadThemes()
     local themes = {}
